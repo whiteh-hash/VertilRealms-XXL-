@@ -116,10 +116,10 @@ static func _t_flow_state_register(core: Node, args: Dictionary) -> Dictionary:
         "pauses_tree": bool(args.get("pauses_tree", false)),
         "data": args.get("data", {}) if args.get("data", {}) is Dictionary else {},
     }
-    var res := flow.register_state(state_id, cfg)
+    var res: Variant = flow.register_state(state_id, cfg)
     if not bool(res.get("ok", false)):
         return _err(String(res.get("error", "Error registrando estado")), res)
-    var registered := flow.get_registered_states()
+    var registered: Variant = flow.get_registered_states()
     if not registered.has(String(res.get("state_id", ""))):
         return _err("verify falló: el estado no aparece en get_registered_states()", res)
     return _ok({ "state_id": res["state_id"], "registered_states": registered }, true)
@@ -132,7 +132,7 @@ static func _t_flow_transition_define(core: Node, args: Dictionary) -> Dictionar
     var from_s := String(args.get("from_state", ""))
     var to_s := String(args.get("to_state", ""))
     var trig := String(args.get("trigger", ""))
-    var res := flow.register_transition(from_s, to_s, trig)
+    var res: Variant = flow.register_transition(from_s, to_s, trig)
     if not bool(res.get("ok", false)):
         return _err(String(res.get("error", "Error registrando transición")), res)
     res["strict"] = flow.is_strict_transitions()
@@ -150,7 +150,7 @@ static func _t_flow_go(core: Node, args: Dictionary) -> Dictionary:
         res = flow.go_to(String(args.get("state_id", "")), ctx, instantiate_scene)
     if not bool(res.get("ok", false)):
         return _err(String(res.get("error", "Error en transición de GameFlow")), res)
-    var current := flow.get_current_state()
+    var current: Variant = flow.get_current_state()
     if current != String(res.get("state_id", "")):
         return _err("verify falló: get_current_state() no coincide con el destino", res)
     res["current_state"] = current
@@ -160,7 +160,7 @@ static func _t_flow_go(core: Node, args: Dictionary) -> Dictionary:
 
 static func _t_save_slot_configure(core: Node, args: Dictionary) -> Dictionary:
     var save: Variant = core.get("save")
-    var res := save.configure(args)
+    var res: Variant = save.configure(args)
     if not bool(res.get("ok", false)):
         return _err(String(res.get("error", "Error configurando SaveService")), res)
     return _ok(save.get_config(), true)
@@ -174,10 +174,10 @@ static func _t_save_write_read(core: Node, args: Dictionary) -> Dictionary:
         "write":
             var payload: Dictionary = args.get("payload", {}) if args.get("payload", {}) is Dictionary else {}
             var meta: Dictionary = args.get("metadata", {}) if args.get("metadata", {}) is Dictionary else {}
-            var res := save.save_slot(slot_id, payload, meta)
+            var res: Variant = save.save_slot(slot_id, payload, meta)
             if not bool(res.get("ok", false)):
                 return _err(String(res.get("error", "Error guardando slot")), res)
-            var verify_load := save.load_slot(slot_id)
+            var verify_load: Variant = save.load_slot(slot_id)
             if not bool(verify_load.get("ok", false)):
                 return _err("verify falló al re-leer el slot guardado", verify_load)
             return _ok({
@@ -187,15 +187,15 @@ static func _t_save_write_read(core: Node, args: Dictionary) -> Dictionary:
                 "payload": verify_load.get("payload", {}),
             }, true)
         "read":
-            var res := save.load_slot(slot_id)
+            var res: Variant = save.load_slot(slot_id)
             if not bool(res.get("ok", false)):
                 return _err(String(res.get("error", "Error leyendo slot")), res)
             return _ok(res, false)
         "list":
-            var slots := save.list_slots()
+            var slots: Variant = save.list_slots()
             return _ok({ "mode": "list", "total": slots.size(), "slots": slots }, false)
         "delete":
-            var res := save.delete_slot(slot_id)
+            var res: Variant = save.delete_slot(slot_id)
             if not bool(res.get("ok", false)):
                 return _err(String(res.get("error", "Error borrando slot")), res)
             return _ok(res, true)
@@ -211,16 +211,16 @@ static func _t_event_bus_emit(core: Node, args: Dictionary) -> Dictionary:
         "emit":
             var ev := String(args.get("event", ""))
             var payload: Dictionary = args.get("payload", {}) if args.get("payload", {}) is Dictionary else {}
-            var res := events_bus.emit_event(ev, payload, scope)
+            var res: Variant = events_bus.emit_event(ev, payload, scope)
             if not bool(res.get("ok", false)):
                 return _err(String(res.get("error", "Error emitiendo evento")), res)
-            var recent := events_bus.get_recent_events(1)
+            var recent: Variant = events_bus.get_recent_events(1)
             if recent.is_empty() or String(recent[0].get("event", "")) != ev.strip_edges():
                 return _err("verify falló: evento no quedó en el historial reciente", res)
             return _ok(res, true)
         "recent":
             var limit := int(args.get("limit", 20))
-            var events := events_bus.get_recent_events(limit)
+            var events: Variant = events_bus.get_recent_events(limit)
             return _ok({ "total": events.size(), "events": events }, false)
         "stats":
             var ev := String(args.get("event", ""))
@@ -237,13 +237,13 @@ static func _t_input_action_bind(core: Node, args: Dictionary) -> Dictionary:
     var action := String(args.get("action", ""))
     var bindings: Array = args.get("bindings", []) if args.get("bindings", []) is Array else []
     var deadzone := float(args.get("deadzone", 0.2))
-    var res := router.register_action(action, bindings, deadzone)
+    var res: Variant = router.register_action(action, bindings, deadzone)
     if not bool(res.get("ok", false)):
         return _err(String(res.get("error", "Error registrando acción")), res)
     if not InputMap.has_action(String(res["action"])):
         return _err("verify falló: InputMap no contiene la acción registrada", res)
     if args.has("trigger_virtual") and bool(args.get("trigger_virtual", false)):
-        var trig_res := router.trigger_virtual(String(res["action"]), true, 1.0)
+        var trig_res: Variant = router.trigger_virtual(String(res["action"]), true, 1.0)
         res["virtual_triggered"] = trig_res.get("ok", false)
     res["events_in_input_map"] = InputMap.action_get_events(String(res["action"])).size()
     return _ok(res, true)
@@ -258,18 +258,18 @@ static func _t_audio_buses_setup(core: Node, args: Dictionary) -> Dictionary:
     var volumes: Variant = args.get("volumes", {})
     if volumes is Dictionary:
         for bus_name in (volumes as Dictionary).keys():
-            var vres := audio.set_bus_volume(String(bus_name), float(volumes[bus_name]))
+            var vres: Variant = audio.set_bus_volume(String(bus_name), float(volumes[bus_name]))
             if not bool(vres.get("ok", false)):
                 return _err(String(vres.get("error", "Error ajustando volumen")), vres)
 
     var muted: Variant = args.get("muted", {})
     if muted is Dictionary:
         for bus_name in (muted as Dictionary).keys():
-            var mres := audio.set_bus_muted(String(bus_name), bool(muted[bus_name]))
+            var mres: Variant = audio.set_bus_muted(String(bus_name), bool(muted[bus_name]))
             if not bool(mres.get("ok", false)):
                 return _err(String(mres.get("error", "Error ajustando mute")), mres)
 
-    var state := audio.get_state()
+    var state: Variant = audio.get_state()
     state["ensured_defaults"] = buses
     return _ok(state, true)
 
@@ -278,7 +278,7 @@ static func _t_quality_profile_configure(core: Node, args: Dictionary) -> Dictio
     var quality: Variant = core.get("quality")
     var profile := String(args.get("profile", quality.get_current_profile()))
     var overrides: Dictionary = args.get("overrides", {}) if args.get("overrides", {}) is Dictionary else {}
-    var res := quality.apply_profile(profile, overrides)
+    var res: Variant = quality.apply_profile(profile, overrides)
     if not bool(res.get("ok", false)):
         return _err(String(res.get("error", "Error aplicando perfil de calidad")), res)
     if args.has("adaptive_enabled"):
