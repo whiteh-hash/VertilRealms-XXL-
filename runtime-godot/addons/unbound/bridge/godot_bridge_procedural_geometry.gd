@@ -69,6 +69,7 @@ static func _build_mesh(vertices: PackedVector3Array, indices: PackedInt32Array,
 		if not uvs.is_empty():
 			st.set_uv(uvs[index])
 		st.add_vertex(vertices[index])
+	st.index()
 	st.generate_normals()
 	return st.commit()
 
@@ -176,7 +177,8 @@ static func _heightfield_build(bridge: Node, args: Dictionary) -> Dictionary:
 	var rows: Array = args.get("heights", [])
 	if rows.size() < 2 or rows.size() > 256:
 		return _err("heights requiere entre 2 y 256 filas.")
-	var columns := (rows[0] as Array).size() if rows[0] is Array else 0
+	var first_row: Array = rows[0] if rows[0] is Array else []
+	var columns := first_row.size()
 	if columns < 2 or columns > 256:
 		return _err("Cada fila de heights debe contener entre 2 y 256 alturas.")
 	for row in rows:
@@ -228,7 +230,7 @@ static func _validate(bridge: Node, args: Dictionary) -> Dictionary:
 			if not _finite_vec3(v):
 				errors.append("Superficie %d contiene vértices no finitos." % surface)
 				break
-		if arrays.size() > Mesh.ARRAY_INDEX and arrays[Mesh.ARRAY_INDEX] is PackedInt32Array:
+		if arrays.size() > Mesh.ARRAY_INDEX and arrays[Mesh.ARRAY_INDEX] is PackedInt32Array and not (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
 			var ids: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 			total_triangles += int(ids.size() / 3)
 			if ids.size() % 3 != 0:
