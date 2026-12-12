@@ -147,7 +147,7 @@ static func _t_chunk_stream_configure(bridge: Node, args: Dictionary) -> Diction
 	if cfg.has("focus_position"):
 		cfg["focus_position"] = _parse_vec3(bridge, cfg["focus_position"])
 
-	var ev := ws.configure_streaming(cfg)
+	var ev: Variant = ws.configure_streaming(cfg)
 	ev["ruta"] = str(ws.get_path())
 	if not ws.is_inside_tree():
 		return _err("verify falló: UnboundWorldStreaming no quedó en el árbol", ev)
@@ -164,7 +164,7 @@ static func _t_biome_define(bridge: Node, args: Dictionary) -> Dictionary:
 		cfg["ground_color"] = _parse_color(bridge, cfg["ground_color"], Color(0.24, 0.48, 0.28, 1.0))
 
 	var biome_id := String(args.get("id", args.get("biome_id", "")))
-	var res := ws.define_biome(biome_id, cfg)
+	var res: Variant = ws.define_biome(biome_id, cfg)
 	if not bool(res.get("ok", false)):
 		return _err(String(res.get("error", "Error definiendo bioma")), res)
 	res["streamer_path"] = str(ws.get_path())
@@ -178,7 +178,7 @@ static func _t_procedural_seed_set(bridge: Node, args: Dictionary) -> Dictionary
 	var ws: Node = resolved["node"]
 	if not args.has("seed"):
 		return _err("Falta parámetro 'seed'")
-	var ev := ws.set_seed(
+	var ev: Variant = ws.set_seed(
 		args.get("seed"),
 		float(args.get("frequency", 0.025)),
 		float(args.get("height_amplitude", 4.0))
@@ -194,7 +194,7 @@ static func _t_entity_density_define(bridge: Node, args: Dictionary) -> Dictiona
 		return _err(String(resolved.get("error", "Error resolviendo streamer")))
 	var ws: Node = resolved["node"]
 	var category := String(args.get("category", ""))
-	var res := ws.define_entity_density(category, args)
+	var res: Variant = ws.define_entity_density(category, args)
 	if not bool(res.get("ok", false)):
 		return _err(String(res.get("error", "Error definiendo densidad")), res)
 	# Malla opcional para la decoración procedural: id res_mem:// o archivo en disco.
