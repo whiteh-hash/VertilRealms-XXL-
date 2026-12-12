@@ -223,6 +223,14 @@ object BridgeToolCatalog {
                 listOf("node_duplicate", "scene_instantiate", "node_group_manage", "node_disconnect_signal"),
             )
         }
+        if (lower.contains("malla") || lower.contains("geometr") || lower.contains("vertice") ||
+            lower.contains("vértice") || lower.contains("modelar") || lower.contains("modelado") ||
+            lower.contains("escultura") || lower.contains("procedural") ||
+            lower.contains("personaje") || lower.contains("criatura") || lower.contains("3d")
+        ) {
+            triggeredNames.addAll(listOf("mesh_surface_build", "mesh_lathe_build", "mesh_heightfield_build", "mesh_validate"))
+        }
+
         if (lower.contains("material") || lower.contains("recurso") || lower.contains("resource") ||
             lower.contains("color") || lower.contains("pbr") || lower.contains("cache") ||
             lower.contains("caché")
@@ -518,6 +526,31 @@ object BridgeToolCatalog {
         tool("asset_export_resource", "fase5_assets", "Exporta un nodo/escena a .glb/.gltf (GLTFDocument), .tscn (PackedScene) u .obj+.mtl, informando qué rasgos se conservan o pierden.", obj("formato" to strProp("glb|gltf|tscn|obj"), "nodo" to strProp("Ruta del nodo a exportar"), "ruta_salida" to strProp("Ruta salida user://unbound/exports/...")), req("formato")),
         tool("asset_validate_budget", "fase5_assets", "Valida triángulos, vértices y materiales contra presupuesto móvil sin mutar escena.", obj("ruta" to strProp("Ruta .glb/.gltf/.tscn"), "nodo" to strProp("O ruta de nodo vivo"), "budget_triangles" to intProp("Presupuesto máximo"))),
         tool("asset_register_license", "fase5_assets", "Registra atribución CC0/CC-BY en el manifiesto persistente de licencias.", obj("id" to strProp("ID"), "title" to strProp("Título"), "source" to strProp("polyhaven|ambientcg|vertil_fx|collection"), "author" to strProp("Autor"), "license" to strProp("CC0|CC-BY"), "godot_path" to strProp("Ruta Godot")), req("id", "license")),
+        tool("mesh_surface_build", "procedural_geometry", "Construye una malla triangular ArrayMesh editable a partir de vértices, índices y UV opcionales. Valida rangos y genera normales.", obj(
+            "vertices" to arrAnyProp("Vértices como [x,y,z] o {x,y,z}"),
+            "indices" to arrAnyProp("Índices de triángulos, múltiplo de 3"),
+            "uvs" to arrAnyProp("UV opcionales [u,v], uno por vértice"),
+            "padre" to strProp("Nodo padre, por defecto /root/VertilSandbox"),
+            "nombre" to strProp("Nombre del MeshInstance3D"),
+            "posicion" to anyProp("Vector3 opcional")
+        ), req("vertices", "indices")),
+        tool("mesh_lathe_build", "procedural_geometry", "Genera una superficie de revolución 3D desde un perfil radio-altura, con segmentos configurables y UV.", obj(
+            "profile" to arrObjProp("Puntos ordenados [[radio, altura], ...]"),
+            "segments" to intProp("Resolución angular entre 3 y 256"),
+            "padre" to strProp("Nodo padre"),
+            "nombre" to strProp("Nombre del objeto")
+        ), req("profile")),
+        tool("mesh_heightfield_build", "procedural_geometry", "Genera terreno 3D editable desde una cuadrícula de alturas rectangular con UV y normales.", obj(
+            "heights" to arrObjProp("Matriz de alturas numéricas"),
+            "size_x" to numProp("Ancho del terreno"),
+            "size_z" to numProp("Profundidad del terreno"),
+            "padre" to strProp("Nodo padre"),
+            "nombre" to strProp("Nombre del terreno")
+        ), req("heights")),
+        tool("mesh_validate", "procedural_geometry", "Valida geometría de una malla viva: vértices finitos, índices, superficies y presupuesto de triángulos.", obj(
+            "nodo" to strProp("Ruta del MeshInstance3D"),
+            "budget_triangles" to intProp("Presupuesto máximo de triángulos")
+        ), req("nodo")),
         tool("store_cache_list", "fase5_assets", "Lista assets cacheados, licencias y manifiesto universal de recursos.", obj()),
     )
 
