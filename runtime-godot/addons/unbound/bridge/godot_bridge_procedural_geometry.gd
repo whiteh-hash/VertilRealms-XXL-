@@ -104,7 +104,7 @@ static func _mesh_stats(mesh: ArrayMesh) -> Dictionary:
 		var arrays := mesh.surface_get_arrays(surface)
 		if arrays.size() > Mesh.ARRAY_VERTEX:
 			vertices += (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-		if arrays.size() > Mesh.ARRAY_INDEX and arrays[Mesh.ARRAY_INDEX] is PackedInt32Array:
+		if arrays.size() > Mesh.ARRAY_INDEX and arrays[Mesh.ARRAY_INDEX] is PackedInt32Array and not (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
 			triangles += int((arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3)
 		else:
 			triangles += int(vertices / 3)
@@ -149,7 +149,8 @@ static func _lathe_build(bridge: Node, args: Dictionary) -> Dictionary:
 		return _err("profile requiere entre 2 y 512 puntos [radio, altura].")
 	var vertices := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	for p in profile:
+	for profile_index in range(profile.size()):
+		var p: Variant = profile[profile_index]
 		if not (p is Array) or p.size() < 2:
 			return _err("Cada punto de profile debe ser [radio, altura].")
 		var radius := float(p[0])
@@ -159,7 +160,7 @@ static func _lathe_build(bridge: Node, args: Dictionary) -> Dictionary:
 		for segment in range(segments + 1):
 			var angle := TAU * float(segment) / float(segments)
 			vertices.append(Vector3(cos(angle) * radius, height, sin(angle) * radius))
-			uvs.append(Vector2(float(segment) / float(segments), float(profile.find(p)) / float(profile.size() - 1)))
+			uvs.append(Vector2(float(segment) / float(segments), float(profile_index) / float(profile.size() - 1)))
 	var indices := PackedInt32Array()
 	var ring := segments + 1
 	for row in range(profile.size() - 1):
