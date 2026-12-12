@@ -112,7 +112,7 @@ func _test_streaming_y_biomas() -> void:
 	var center_chunk := ws.get_node_or_null("Chunk_0_0") as Node3D
 	var ground_node := center_chunk.get_node_or_null("Ground") as MeshInstance3D if center_chunk != null else null
 	var has_3d_relief := ground_node != null and ground_node.mesh != null and ground_node.mesh.get_aabb().size.y > 0.05
-	var n_origin := ws.sample_normal(0.0, 0.0)
+	var n_origin: Vector3 = ws.sample_normal(0.0, 0.0)
 	_check("chunk_stream_configure crea grilla 3x3 con relieve 3D, normales continuas y ShaderMaterial",
 		bool(r_cfg.get("ok", false)) and ws.get_loaded_coord_strings().size() == 9 and has_3d_relief
 		and ground_node.material_override is ShaderMaterial and n_origin.y > 0.1 and n_origin.is_normalized())
