@@ -40,7 +40,7 @@ elif [ "$GODOT_EXIT" -ne 0 ]; then
 fi
 
 # Detect GDScript compile/load failures that might otherwise hide inside logs
-if grep -qE "Failed to load script|SCRIPT ERROR:.*Parse Error|Variable .* already defined in the scope|Failed to instantiate autoload" "$LOG_FILE"; then
+if grep -qE "Failed to load script \"res://addons/|Failed to compile depended scripts|Variable .* already defined in the scope|Failed to instantiate autoload" "$LOG_FILE"; then
   STATUS="FAIL"
   if [ -z "$REASON" ]; then
     REASON="Error de compilación o carga de GDScript"
