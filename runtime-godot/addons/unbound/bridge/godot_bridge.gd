@@ -334,7 +334,8 @@ func _aplicar_preset_sanitizado(inst: Object, info_sanitizado: Dictionary) -> vo
 
 func _registrar_recurso_en_cache(res: Resource, nombre_pedido: String, info_sanitizado: Dictionary = {}) -> Dictionary:
 	_resource_seq += 1
-	var alias := nombre_pedido.strip_edges()
+	var raw_alias := nombre_pedido.strip_edges()
+	var alias := raw_alias
 	if alias == "":
 		alias = "%s_%d" % [res.get_class(), _resource_seq]
 	var cache_id := alias if alias.begins_with("res_mem://") else ("res_mem://%s" % alias)
@@ -345,10 +346,14 @@ func _registrar_recurso_en_cache(res: Resource, nombre_pedido: String, info_sani
 	_resource_cache[cache_id] = res
 	_resource_aliases[base_alias] = cache_id
 	_resource_aliases[cache_id] = cache_id
+	# Alias de respaldo por nombre de clase para modelos LLM que referencian res_mem://StandardMaterial3D tras crear sin nombre.
+	var cls_name := res.get_class()
+	_resource_aliases[cls_name] = cache_id
+	_resource_aliases["res_mem://%s" % cls_name] = cache_id
 	return {
 		"id": cache_id,
 		"nombre": base_alias,
-		"clase": res.get_class(),
+		"clase": cls_name,
 	}
 
 
@@ -1549,6 +1554,12 @@ func _t_script_attach(args: Dictionary) -> Dictionary:
 	nodo.set_script(gd)
 	# Verify: get_script() devuelve la ruta adjunta (PUENTE.md §2.13).
 	var script_puesto := nodo.get_script() as GDScript
+	if script_puesto == null:
+		var fresh_gd := GDScript.new()
+		fresh_gd.source_code = fuente
+		if fresh_gd.reload() == OK:
+			nodo.set_script(fresh_gd)
+			script_puesto = nodo.get_script() as GDScript
 	if script_puesto == null:
 		return _fail(
 			"verify falló: get_script() devolvió null tras set_script() (nodo=%s [%s], base_script=%s, ruta=%s)" % [str(nodo.get_path()), nodo.get_class(), base_type, ruta_script],

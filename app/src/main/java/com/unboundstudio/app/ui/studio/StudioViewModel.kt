@@ -464,7 +464,7 @@ class StudioViewModel(
                     lastPromptStatus = "Proyecto activo: ${created.sheet.nombre}",
                 )
             }
-            aplicarFichaEnMotor(created.sheet)
+            aplicarFichaEnMotor(created.sheet, applyCameraPreset = false)
             val cleanPrompt = initialPrompt?.trim().orEmpty()
             if (cleanPrompt.isNotEmpty()) {
                 _uiState.update {
@@ -499,7 +499,7 @@ class StudioViewModel(
                 )
             }
             if (_uiState.value.activeProjectId == projectId) {
-                aplicarFichaEnMotor(sheet)
+                aplicarFichaEnMotor(sheet, applyCameraPreset = existing.sheet.camara != sheet.camara)
             }
         }
     }
@@ -518,7 +518,7 @@ class StudioViewModel(
                     lastPromptStatus = "Abierto: ${proj.sheet.nombre}",
                 )
             }
-            aplicarFichaEnMotor(proj.sheet)
+            aplicarFichaEnMotor(proj.sheet, applyCameraPreset = false)
             val scenePath = proj.latestScenePath
             if (!scenePath.isNullOrBlank() && _uiState.value.motorConectado) {
                 val resp = withContext(Dispatchers.IO) {
@@ -658,7 +658,7 @@ class StudioViewModel(
         }
     }
 
-    private fun aplicarFichaEnMotor(sheet: GameSheet) {
+    private fun aplicarFichaEnMotor(sheet: GameSheet, applyCameraPreset: Boolean = false) {
         if (!_uiState.value.motorConectado) return
         _uiState.update { it.copy(qualityProfile = sheet.calidad.bridgeProfile) }
         viewModelScope.launch(Dispatchers.IO) {
@@ -669,15 +669,20 @@ class StudioViewModel(
                     .put("adaptive_enabled", _uiState.value.adaptiveFps)
                     .put("target_fps", _uiState.value.targetFps),
             )
-            val camAction = when (sheet.camara) {
-                GameCameraPreset.TOP_DOWN -> "top"
-                GameCameraPreset.FIXED -> "front"
-                else -> "perspective"
+            if (applyCameraPreset) {
+                val camAction = when (sheet.camara) {
+                    GameCameraPreset.TOP_DOWN -> "top"
+                    GameCameraPreset.FIXED -> "front"
+                    else -> "perspective"
+                }
+                cliente.llamar(
+                    "studio_camera_control",
+                    JSONObject()
+                        .put("accion", "preset")
+                        .put("vista", camAction)
+                        .put("source", "ai"),
+                )
             }
-            cliente.llamar(
-                "studio_camera_control",
-                JSONObject().put("accion", "preset").put("vista", camAction),
-            )
         }
     }
 
@@ -1318,7 +1323,8 @@ class StudioViewModel(
                         .put("nombre", "SunLight")
                         .put("tipo", "directional")
                         .put("shadows", true)
-                        .put("rotation_deg", vec3(-45.0, 28.0, 0.0)),
+                        .put("energy", 1.25)
+                        .put("rotation_deg", vec3(-42.0, 32.0, 0.0)),
                 )
                 val rSeed = cliente.llamar(
                     "procedural_seed_set",
@@ -1326,60 +1332,80 @@ class StudioViewModel(
                         .put("padre", "/root/VertilSandbox")
                         .put("nombre", "WorldStream")
                         .put("seed", 202612)
-                        .put("height_amplitude", 4.0),
+                        .put("frequency", 0.025)
+                        .put("height_amplitude", 5.5),
                 )
-                val rBiome = cliente.llamar(
+                val rBiomePradera = cliente.llamar(
                     "biome_define",
                     JSONObject()
                         .put("streamer", "/root/VertilSandbox/WorldStream")
-                        .put("id", "forge_highlands")
-                        .put("min_height", -50.0)
-                        .put("max_height", 50.0)
-                        .put("ground_color", colorJson(0.16, 0.21, 0.28)),
+                        .put("id", "pradera")
+                        .put("min_height", -12.0)
+                        .put("max_height", 4.5)
+                        .put("ground_color", colorJson(0.22, 0.42, 0.19)),
+                )
+                val rBiomeColina = cliente.llamar(
+                    "biome_define",
+                    JSONObject()
+                        .put("streamer", "/root/VertilSandbox/WorldStream")
+                        .put("id", "colina")
+                        .put("min_height", 4.5)
+                        .put("max_height", 24.0)
+                        .put("ground_color", colorJson(0.36, 0.34, 0.28)),
                 )
                 val rStream = cliente.llamar(
                     "chunk_stream_configure",
                     JSONObject()
                         .put("streamer", "/root/VertilSandbox/WorldStream")
-                        .put("chunk_size", 20.0)
+                        .put("chunk_size", 28.0)
                         .put("active_radius", 1)
                         .put("step_now", true),
                 )
-                val rMultiMesh = cliente.llamar(
+                val rTrees = cliente.llamar(
                     "multimesh_populate",
                     JSONObject()
                         .put("padre", "/root/VertilSandbox")
-                        .put("nombre", "MonolithBatch")
-                        .put("shape", "box")
-                        .put("count", 28)
-                        .put("area_size", JSONObject().put("\$type", "Vector2").put("x", 44.0).put("y", 44.0)),
+                        .put("nombre", "ForestTrees")
+                        .put("streamer", "/root/VertilSandbox/WorldStream")
+                        .put("shape", "tree")
+                        .put("count", 42)
+                        .put("area_size", JSONObject().put("\$type", "Vector2").put("x", 76.0).put("y", 76.0))
+                        .put("use_colors", true)
+                        .put("seed", 202612),
                 )
-                val rCam = cliente.llamar(
-                    "camera_rig_attach",
+                val rGrass = cliente.llamar(
+                    "multimesh_populate",
                     JSONObject()
                         .put("padre", "/root/VertilSandbox")
-                        .put("nombre", "StudioCam")
-                        .put(
-                            "config",
-                            JSONObject()
-                                .put("mode", "3d_fixed")
-                                .put("offset3d", JSONObject().put("x", 0.0).put("y", 10.0).put("z", 18.0)),
-                        ),
+                        .put("nombre", "MeadowGrass")
+                        .put("streamer", "/root/VertilSandbox/WorldStream")
+                        .put("shape", "grass")
+                        .put("count", 96)
+                        .put("area_size", JSONObject().put("\$type", "Vector2").put("x", 56.0).put("y", 56.0))
+                        .put("use_colors", true)
+                        .put("seed", 202613),
                 )
-                listOf(rRoot, rEnv, rLight, rSeed, rBiome, rStream, rMultiMesh, rCam)
+                val rFocus = cliente.llamar(
+                    "studio_camera_control",
+                    JSONObject()
+                        .put("accion", "focus")
+                        .put("ruta", "/root/VertilSandbox")
+                        .put("source", "ai"),
+                )
+                listOf(rRoot, rEnv, rLight, rSeed, rBiomePradera, rBiomeColina, rStream, rTrees, rGrass, rFocus)
             }
             val todoOk = resultados.all { it.ok }
             val totalMs = resultados.sumOf { it.latenciaMs }
             _uiState.update {
                 it.copy(
                     ocupado = false,
-                    lastPromptStatus = "Mundo Streaming 3D (${resultados.count { r -> r.ok }}/8 pasos en Godot)",
+                    lastPromptStatus = "Mundo Streaming 3D (${resultados.count { r -> r.ok }}/${resultados.size} pasos en Godot)",
                 )
             }
             registrarLog(
                 "Fase 3 World Blueprint",
                 todoOk,
-                "8 pasos (${resultados.count { it.ok }}/8 ok) · chunks + bioma + MultiMesh + Sky",
+                "${resultados.size} pasos (${resultados.count { it.ok }}/${resultados.size} ok) · terreno + árboles + pasto + cielo",
                 totalMs,
             )
             refrescarArbolEscena()

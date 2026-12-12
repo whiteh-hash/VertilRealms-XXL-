@@ -109,8 +109,10 @@ func _test_streaming_y_biomas() -> void:
 		"focus_position": { "$type": "Vector3", "x": 0.0, "y": 0.0, "z": 0.0 },
 	})
 	var ws := host.get_node("Streamer") as UnboundWorldStreaming
-	_check("chunk_stream_configure crea grilla 3x3 alrededor del foco",
-		bool(r_cfg.get("ok", false)) and ws.get_loaded_coord_strings().size() == 9)
+	var center_chunk := ws.get_node_or_null("Chunk_0_0") as MeshInstance3D
+	var has_3d_relief := center_chunk != null and center_chunk.mesh != null and center_chunk.mesh.get_aabb().size.y > 0.05
+	_check("chunk_stream_configure crea grilla 3x3 con relieve 3D real alrededor del foco",
+		bool(r_cfg.get("ok", false)) and ws.get_loaded_coord_strings().size() == 9 and has_3d_relief)
 
 	# Desplazar foco lejos para confirmar carga de nuevos chunks y descarga de los lejanos
 	var step_move := ws.update_focus(Vector3(72.0, 0.0, 0.0), true)
@@ -130,7 +132,7 @@ func _test_multimesh_occluder_impostor() -> void:
 	var r_mm := _call("multimesh_populate", {
 		"padre": "/root/Fase3OptHost",
 		"nombre": "ForestBatch",
-		"shape": "cylinder",
+		"shape": "tree",
 		"count": 40,
 		"seed": 9001,
 		"use_colors": true,
@@ -138,9 +140,21 @@ func _test_multimesh_occluder_impostor() -> void:
 		"lod_end": 70.0,
 	})
 	var mmi := host.get_node_or_null("ForestBatch") as MultiMeshInstance3D
-	_check("multimesh_populate puebla MultiMeshInstance3D con 40 instancias reales",
+	var r_grass := _call("multimesh_populate", {
+		"padre": "/root/Fase3OptHost",
+		"nombre": "GrassBatch",
+		"shape": "grass",
+		"count": 24,
+		"seed": 9002,
+		"use_colors": true,
+		"area_size": { "$type": "Vector2", "x": 20.0, "y": 20.0 },
+	})
+	var gmmi := host.get_node_or_null("GrassBatch") as MultiMeshInstance3D
+	_check("multimesh_populate puebla MultiMeshInstance3D con árboles y pasto orgánicos",
 		bool(r_mm.get("ok", false)) and mmi != null and mmi.multimesh != null
-		and mmi.multimesh.instance_count == 40)
+		and mmi.multimesh.instance_count == 40
+		and bool(r_grass.get("ok", false)) and gmmi != null and gmmi.multimesh != null
+		and gmmi.multimesh.instance_count == 24)
 
 	var wall := MeshInstance3D.new()
 	wall.name = "CastleWall"

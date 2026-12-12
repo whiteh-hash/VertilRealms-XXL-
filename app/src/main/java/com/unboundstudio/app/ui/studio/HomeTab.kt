@@ -136,7 +136,10 @@ fun HomeTab(state: StudioUiState, vm: StudioViewModel) {
             item {
                 val cfg = state.llmConfig
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
                     Row(
@@ -211,7 +214,10 @@ fun HomeTab(state: StudioUiState, vm: StudioViewModel) {
             if (state.projects.isEmpty()) {
                 item {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.testTag("projects_empty_card"),
                     ) {
@@ -277,7 +283,10 @@ fun HomeTab(state: StudioUiState, vm: StudioViewModel) {
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .testTag("blueprint_fase3_world"),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     ) {
                         Column(
@@ -306,7 +315,10 @@ fun HomeTab(state: StudioUiState, vm: StudioViewModel) {
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .testTag("blueprint_fase2_visual"),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     ) {
                         Column(
@@ -532,7 +544,10 @@ private fun ProjectSummaryCard(
     onDelete: () -> Unit,
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
         border = BorderStroke(
             1.dp,
             if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
@@ -619,6 +634,7 @@ private fun ProjectSummaryCard(
                     Icon(
                         imageVector = Icons.Filled.Tune,
                         contentDescription = "Editar ficha",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -629,6 +645,7 @@ private fun ProjectSummaryCard(
                     Icon(
                         imageVector = Icons.Filled.ContentCopy,
                         contentDescription = "Duplicar proyecto",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -639,6 +656,7 @@ private fun ProjectSummaryCard(
                     Icon(
                         imageVector = Icons.Filled.Edit,
                         contentDescription = "Renombrar proyecto",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -670,7 +688,8 @@ private fun ProjectSummaryCard(
                         project.checkpoints.forEach { cp ->
                             Surface(
                                 shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             ) {
                                 Row(
@@ -727,7 +746,10 @@ private fun SceneLaunchCard(
     onStop: () -> Unit,
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
         border = BorderStroke(
             1.dp,
             if (activa) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,

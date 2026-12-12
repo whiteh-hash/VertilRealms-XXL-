@@ -299,8 +299,8 @@ class AgentOrchestrator(
     ): String {
         val sheetBlock = sheet?.let {
             """
-            FICHA ACTIVA DEL PROYECTO:
-            - Nombre: ${it.nombre} · Orientación: ${it.orientacion.id} · Cámara: ${it.camara.id} (${it.camara.bridgeMode}) · Calidad: ${it.calidad.bridgeProfile} · Idiomas: ${it.idiomas.joinToString(", ")}
+            REFERENCIAS DEL PROYECTO (preferencias iniciales editables; NO limitan geometría ni fuerzan bloques primitivos):
+            - Nombre: ${it.nombre} · Orientación: ${it.orientacion.id} · Cámara base: ${it.camara.id} (${it.camara.bridgeMode}) · Calidad: ${it.calidad.bridgeProfile} · Idiomas: ${it.idiomas.joinToString(", ")}
             """.trimIndent()
         }.orEmpty()
 
@@ -334,11 +334,17 @@ class AgentOrchestrator(
             PRINCIPIO DE CONSTRUCCIÓN PROGRESIVA EN VIVO:
             El usuario observa el viewport 3D nativo de Godot en tiempo real sobre una grilla infinita sin límites de terreno (desde escenas pequeñas hasta mundos abiertos de kilómetros). Construye por capas ordenadas bajo /root/VertilSandbox para que cada elemento aparezca inmediatamente en pantalla:
             1. Inspecciona /root (scene_tree_walk) y asegura el nodo raíz /root/VertilSandbox (node_create padre="/root", clase="Node3D", nombre="VertilSandbox").
-            2. Entorno e iluminación primero: environment_setup + light_setup_shadows + suelo/terreno bajo /root/VertilSandbox.
-            3. Geometría y mundo visibles paso a paso (props, árboles, edificios, obstáculos, personajes):
-               - Usa CSGBox3D / CSGSphere3D / CSGCylinder3D (ajustando size/radius/height y position) o MeshInstance3D asignando su propiedad "mesh" con {"${'$'}type":"BoxMesh","size":{"${'$'}type":"Vector3","x":2,"y":1,"z":2}} (o SphereMesh, CylinderMesh, CapsuleMesh, PlaneMesh). Nunca dejes un MeshInstance3D vacío sin malla.
-               - Aplica materiales PBR (material_create_pbr + material_assign_mesh con albedo_color/metallic/roughness) inmediatamente después de crear cada bloque o grupo.
-            4. Mecánicas, partículas, animaciones y controles: animation_add_clip + animation_play_control, particles_emit_setup, touch_controls_attach, y scripts GDScript (script_write -> script_compile -> script_attach) respetando el sandbox (sin OS, HTTPRequest, WebSocketPeer, Thread ni DirAccess/FileAccess fuera de res://).
+            2. Entorno e iluminación primero: environment_setup(background_mode="sky", glow_enabled=true, fog_enabled=true) + light_setup_shadows(tipo="directional", shadows=true) + terreno/suelo bajo /root/VertilSandbox.
+            3. Geometría y mundo visibles paso a paso:
+               - PARA MUNDOS ABIERTOS, BOSQUES, PRADERAS O TERRENOS INFINITOS:
+                 * NUNCA crees un PlaneMesh gigante plano verde neón ni bloques primitivos repetidos como suelo único.
+                 * Usa primero procedural_seed_set(padre="/root/VertilSandbox", seed=..., frequency=0.025, height_amplitude=6.0) y biome_define(id="pradera", min_height=-8.0, max_height=6.0, ground_color=...) + biome_define(id="colina", min_height=6.0, max_height=20.0, ground_color=...) y chunk_stream_configure(padre="/root/VertilSandbox", nombre="TerrainStreamer", chunk_size=32.0, active_radius=1, step_now=true) para generar chunks 3D con relieve real y sombreado orgánico.
+                 * Puebla vegetación y rocas sobre el terreno real con multimesh_populate: Trees (shape="tree", count=40..70, area_size={"${'$'}type":"Vector2","x":84,"y":84}, use_colors=true), Grass (shape="grass", count=90..140, area_size={"${'$'}type":"Vector2","x":64,"y":64}, use_colors=true) y Rocks (shape="rock", count=18..30, use_colors=true), pasando streamer="/root/VertilSandbox/TerrainStreamer".
+                 * Solo añade touch_controls_attach o CharacterBody3D si el usuario pide personaje o controles; si dice "sin personaje", no añadas controles táctiles ni avatar.
+               - PARA PROPS, ARQUITECTURA O OBJETOS INDIVIDUALES:
+                 * Usa CSGBox3D / CSGSphere3D / CSGCylinder3D (ajustando size/radius/height y position) o MeshInstance3D asignando su propiedad "mesh" con {"${'$'}type":"BoxMesh","size":{"${'$'}type":"Vector3","x":2,"y":1,"z":2}} (o SphereMesh, CylinderMesh, CapsuleMesh, PlaneMesh). Nunca dejes un MeshInstance3D vacío sin malla.
+                 * Aplica materiales PBR (material_create_pbr pasando "nombre" explícito + material_assign_mesh usando el id devuelto res_mem://<nombre> o pasando albedo_color inline). Si pasas un Mesh en caché o un Node3D agrupador a material_assign_mesh, también se aplica automáticamente.
+            4. Mecánicas, partículas, animaciones y controles: animation_add_clip + animation_play_control, particles_emit_setup, touch_controls_attach (solo si procede), y scripts GDScript (script_write -> script_compile -> script_attach) respetando el sandbox (sin OS, HTTPRequest, WebSocketPeer, Thread ni DirAccess/FileAccess fuera de res://).
             5. Encuadra y verifica antes de entregar (plan.md §9.2): cuando crees o importes modelos, puedes solicitar studio_camera_control(accion="focus", ruta="<nodo_importado>", source="ai") — el motor respeta automáticamente si el usuario está navegando manualmente la cámara —, ejecuta test_run_design_checks y game_errors (y corrige si algo falla), y guarda la escena con resource_save.
 
             REGLAS ESTRICTAS DE GODOT 4.8 (OBLIGATORIAS):

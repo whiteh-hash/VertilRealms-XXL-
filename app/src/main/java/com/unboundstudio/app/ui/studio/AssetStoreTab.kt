@@ -291,7 +291,8 @@ fun AssetStoreTab(state: StudioUiState, vm: StudioViewModel) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.testTag("asset_store_status"),
                     ) {
@@ -310,7 +311,10 @@ fun AssetStoreTab(state: StudioUiState, vm: StudioViewModel) {
             state.assetStoreError?.let { err ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                         modifier = Modifier.testTag("asset_store_error"),
                     ) {
@@ -343,7 +347,10 @@ fun AssetStoreTab(state: StudioUiState, vm: StudioViewModel) {
             if (state.assetSearching) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.testTag("asset_loading_card"),
                     ) {
@@ -370,7 +377,10 @@ fun AssetStoreTab(state: StudioUiState, vm: StudioViewModel) {
             } else if (displayedItems.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.testTag("asset_empty_card"),
                     ) {

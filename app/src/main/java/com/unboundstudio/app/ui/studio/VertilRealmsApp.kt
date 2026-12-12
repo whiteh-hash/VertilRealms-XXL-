@@ -144,7 +144,8 @@ fun VertilRealmsApp(
                         .minimumInteractiveComponentSize()
                         .testTag("immersive_exit_button"),
                     shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Row(
@@ -175,7 +176,7 @@ fun VertilRealmsApp(
             if (isWide) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                        containerColor = MaterialTheme.colorScheme.surface,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         header = {
                             VertilRealmsMark(
@@ -269,7 +270,8 @@ private fun PersistentStudioViewportLayer(state: StudioUiState, vm: StudioViewMo
                         }
                     }
                     .testTag("secondary_tab_overlay"),
-                color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
+                color = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground,
             ) {
                 when (state.activeTab) {
                     StudioTab.INICIO -> HomeTab(state = state, vm = vm)
@@ -296,7 +298,8 @@ private fun CompactStudioBottomBar(
                 }
             }
         },
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
     ) {
         Row(

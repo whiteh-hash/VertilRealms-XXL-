@@ -134,6 +134,45 @@ void fragment() {
     _check("shader_set_param sobre nodo en vivo actualiza color",
         r_sp_node.get("ok", false))
 
+    var r_mem_pbr := _call("material_create_pbr", {
+        "nombre": "ForestGroundMat",
+        "albedo": { "$type": "Color", "r": 0.22, "g": 0.44, "b": 0.18, "a": 1.0 },
+        "roughness": 0.88,
+    })
+    var r_mem_mesh := _call("resource_create", {
+        "clase": "BoxMesh",
+        "nombre": "GroundMesh",
+        "propiedades": { "size": { "$type": "Vector3", "x": 4.0, "y": 0.5, "z": 4.0 } },
+    })
+    var r_assign_cached_mesh := _call("material_assign_mesh", {
+        "nodo": "res_mem://GroundMesh",
+        "material_id": "res_mem://ForestGroundMat",
+    })
+    var group_parent := Node3D.new()
+    group_parent.name = "TreeGroup"
+    var trunk := MeshInstance3D.new()
+    trunk.name = "Trunk"
+    trunk.mesh = CylinderMesh.new()
+    group_parent.add_child(trunk)
+    host.add_child(group_parent)
+    var r_assign_group := _call("material_assign_mesh", {
+        "nodo": "/root/Fase2VisualHost/TreeGroup",
+        "material": "res_mem://StandardMaterial3D",
+    })
+    var r_set_alias := _call("node_set_property", {
+        "ruta": "/root/Fase2VisualHost/MeshBox",
+        "propiedad": "material_override",
+        "valor": "res_mem://StandardMaterial3D",
+    })
+    _check("material_create_pbr en caché y material_assign_mesh soportan Mesh y grupos Node3D",
+        bool(r_mem_pbr.get("ok", false))
+        and String(r_mem_pbr.get("evidencia", {}).get("id", "")) == "res_mem://ForestGroundMat"
+        and bool(r_mem_mesh.get("ok", false))
+        and bool(r_assign_cached_mesh.get("ok", false))
+        and bool(r_assign_group.get("ok", false))
+        and int(r_assign_group.get("evidencia", {}).get("applied_count", 0)) >= 1
+        and bool(r_set_alias.get("ok", false)))
+
     host.free()
 
 

@@ -360,4 +360,23 @@ class StudioWorkspaceUiTest {
             .performScrollToNode(hasTestTag("settings_brand_full_logo"))
         composeRule.onNodeWithTag("settings_brand_full_logo").assertIsDisplayed()
     }
+
+    @Test
+    fun scenes_tab_displays_cards_and_streaming_world_uses_terrain_trees_and_grass() {
+        val gateway = launchStudio()
+
+        composeRule.onNodeWithTag("nav_inicio").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("secondary_tab_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("blueprint_fase3_world").assertIsDisplayed()
+        composeRule.onNodeWithTag("blueprint_fase2_visual").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("blueprint_fase3_world").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            gateway.calls.any { it.first == "multimesh_populate" && it.second.optString("shape") == "grass" }
+        }
+        assertTrue(gateway.calls.any { it.first == "multimesh_populate" && it.second.optString("shape") == "tree" })
+        assertTrue(gateway.calls.any { it.first == "biome_define" && it.second.optString("id") == "pradera" })
+        assertFalse(gateway.calls.any { it.first == "camera_rig_attach" })
+    }
 }

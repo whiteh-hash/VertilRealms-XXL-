@@ -75,7 +75,10 @@ fun ToolsLabTab(state: StudioUiState, vm: StudioViewModel) {
 
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
                     Column(
@@ -180,7 +183,8 @@ fun ToolsLabTab(state: StudioUiState, vm: StudioViewModel) {
             items(state.logs) { entry ->
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     border = BorderStroke(
                         1.dp,
                         if (entry.ok) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error,

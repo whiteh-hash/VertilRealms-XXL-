@@ -4,7 +4,86 @@ extends RefCounted
 ## OccluderInstance3D e impostores billboard por rango de visibilidad.
 
 
-static func populate_multimesh(parent: Node, name_str: String, cfg: Dictionary, area_size: Vector2, mesh_res: Mesh = null) -> Dictionary:
+static func _build_tree_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk_col := Color(0.36, 0.24, 0.14, 1.0)
+	var leaf_dark := Color(0.12, 0.34, 0.14, 1.0)
+	var leaf_light := Color(0.20, 0.48, 0.20, 1.0)
+	var segs := 6
+	var r_bot := 0.18
+	var r_top := 0.13
+	var trunk_h := 1.15
+	for i in range(segs):
+		var a0 := float(i) / segs * TAU
+		var a1 := float(i + 1) / segs * TAU
+		var b0 := Vector3(cos(a0) * r_bot, 0.0, sin(a0) * r_bot)
+		var b1 := Vector3(cos(a1) * r_bot, 0.0, sin(a1) * r_bot)
+		var t0 := Vector3(cos(a0) * r_top, trunk_h, sin(a0) * r_top)
+		var t1 := Vector3(cos(a1) * r_top, trunk_h, sin(a1) * r_top)
+		st.set_color(trunk_col); st.add_vertex(b0)
+		st.set_color(trunk_col); st.add_vertex(b1)
+		st.set_color(trunk_col); st.add_vertex(t1)
+		st.set_color(trunk_col); st.add_vertex(b0)
+		st.set_color(trunk_col); st.add_vertex(t1)
+		st.set_color(trunk_col); st.add_vertex(t0)
+
+	# Dos niveles de copa cónica orgánica
+	var tiers := [
+		{ "base_y": 0.95, "tip_y": 2.65, "radius": 0.95, "col": leaf_dark },
+		{ "base_y": 1.85, "tip_y": 3.55, "radius": 0.72, "col": leaf_light },
+	]
+	for tier in tiers:
+		var by := float(tier["base_y"])
+		var ty := float(tier["tip_y"])
+		var rad := float(tier["radius"])
+		var col: Color = tier["col"] as Color
+		var tip := Vector3(0.0, ty, 0.0)
+		var center := Vector3(0.0, by, 0.0)
+		for i in range(segs):
+			var a0 := float(i) / segs * TAU
+			var a1 := float(i + 1) / segs * TAU
+			var p0 := Vector3(cos(a0) * rad, by, sin(a0) * rad)
+			var p1 := Vector3(cos(a1) * rad, by, sin(a1) * rad)
+			st.set_color(col); st.add_vertex(p0)
+			st.set_color(col); st.add_vertex(p1)
+			st.set_color(col.lightened(0.12)); st.add_vertex(tip)
+			st.set_color(col.darkened(0.18)); st.add_vertex(center)
+			st.set_color(col.darkened(0.18)); st.add_vertex(p1)
+			st.set_color(col.darkened(0.18)); st.add_vertex(p0)
+
+	st.generate_normals()
+	return st.commit()
+
+
+static func _build_grass_tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var base_c := Color(0.16, 0.36, 0.14, 1.0)
+	var tip_c := Color(0.32, 0.56, 0.22, 1.0)
+	for angle_deg in [0.0, 60.0, 120.0]:
+		var rad := deg_to_rad(angle_deg)
+		var dx := cos(rad) * 0.24
+		var dz := sin(rad) * 0.24
+		var p0 := Vector3(-dx, 0.0, -dz)
+		var p1 := Vector3(dx, 0.0, dz)
+		var tip := Vector3(dx * 0.18, 0.52, dz * 0.18)
+		st.set_color(base_c); st.add_vertex(p0)
+		st.set_color(base_c); st.add_vertex(p1)
+		st.set_color(tip_c); st.add_vertex(tip)
+	st.generate_normals()
+	return st.commit()
+
+
+static func populate_multimesh(
+	parent: Node,
+	name_str: String,
+	cfg: Dictionary,
+	area_size: Vector2,
+	mesh_res: Mesh = null,
+	streamer: Node = null,
+	albedo_override: Variant = null
+) -> Dictionary:
 	if parent == null:
 		return { "ok": false, "error": "Nodo padre nulo" }
 
@@ -14,10 +93,24 @@ static func populate_multimesh(parent: Node, name_str: String, cfg: Dictionary, 
 	var max_scale := clampf(float(cfg.get("max_scale", 1.2)), min_scale, 25.0)
 	var ground_y := float(cfg.get("ground_y", 0.0))
 	var shape_kind := String(cfg.get("shape", "box")).strip_edges().to_lower()
+	var natural_vertex_colored := false
 
 	var mesh := mesh_res
 	if mesh == null:
 		match shape_kind:
+			"tree", "pine", "arbol", "árbol":
+				mesh = _build_tree_mesh()
+				natural_vertex_colored = true
+			"grass", "tuft", "pasto", "cesped", "césped":
+				mesh = _build_grass_tuft_mesh()
+				natural_vertex_colored = true
+			"rock", "bush", "stone", "roca", "arbusto":
+				var sph_r := SphereMesh.new()
+				sph_r.radius = 0.55
+				sph_r.height = 0.85
+				sph_r.radial_segments = 8
+				sph_r.rings = 5
+				mesh = sph_r
 			"cylinder":
 				var cyl := CylinderMesh.new()
 				cyl.top_radius = 0.25
@@ -42,7 +135,7 @@ static func populate_multimesh(parent: Node, name_str: String, cfg: Dictionary, 
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = bool(cfg.get("use_colors", false))
+	mm.use_colors = bool(cfg.get("use_colors", false)) and not natural_vertex_colored
 	mm.mesh = mesh
 	mm.instance_count = count
 
@@ -54,15 +147,29 @@ static func populate_multimesh(parent: Node, name_str: String, cfg: Dictionary, 
 	for i in range(count):
 		var px := rng.randf_range(-half_x, half_x)
 		var pz := rng.randf_range(-half_z, half_z)
+		var surface_y := ground_y
+		if streamer != null and streamer.has_method("sample_height"):
+			surface_y += float(streamer.call("sample_height", px, pz))
 		var yaw := rng.randf_range(0.0, TAU)
 		var sc := rng.randf_range(min_scale, max_scale)
-		var xform := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(px, ground_y, pz))
+		var xform := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(px, surface_y, pz))
 		mm.set_instance_transform(i, xform)
 		if mm.use_colors:
 			var tint := rng.randf_range(0.75, 1.0)
 			mm.set_instance_color(i, Color(tint * 0.4, tint * 0.75, tint * 0.45, 1.0))
 
 	mmi.multimesh = mm
+	if mmi.material_override == null and (natural_vertex_colored or mm.use_colors or albedo_override is Color):
+		var mat := StandardMaterial3D.new()
+		mat.roughness = 0.85
+		if natural_vertex_colored or mm.use_colors:
+			mat.vertex_color_use_as_albedo = true
+		if albedo_override is Color:
+			mat.albedo_color = albedo_override as Color
+		if shape_kind in ["grass", "tuft", "pasto", "cesped", "césped"]:
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mmi.material_override = mat
+
 	if cfg.has("lod_end"):
 		mmi.visibility_range_end = maxf(5.0, float(cfg["lod_end"]))
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF

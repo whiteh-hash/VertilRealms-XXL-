@@ -278,7 +278,10 @@ fun MarketplaceAssetCard(
 ) {
     Card(
         onClick = onOpenDetail,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
         border = BorderStroke(
             1.dp,
             if (isAttachedToProject) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
@@ -458,7 +461,10 @@ fun LicenseManifestCard(
 ) {
     val manifestById = remember(manifestEntries) { manifestEntries.associateBy { it.id } }
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier
             .fillMaxWidth()
@@ -487,7 +493,8 @@ fun LicenseManifestCard(
                 val man = manifestById[rec.id]
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
                     Column(

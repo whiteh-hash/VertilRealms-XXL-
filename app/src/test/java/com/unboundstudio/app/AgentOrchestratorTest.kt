@@ -165,6 +165,19 @@ class AgentOrchestratorTest {
         assertTrue(autoDebugTools.any { it.name == "resource_manage" })
         assertTrue(autoDebugTools.any { it.name == "sandbox_restore" })
 
+        val openWorldPrompt = "Crea un mundo abierto todavía sin personaje con árboles infinitos con vegetación luces y pasto"
+        val openWorldTools = BridgeToolCatalog.selectTools(openWorldPrompt, AgentToolScope.AUTO)
+        assertTrue(openWorldTools.size in 24..34)
+        assertTrue(openWorldTools.any { it.name == "environment_setup" })
+        assertTrue(openWorldTools.any { it.name == "light_setup_shadows" })
+        assertTrue(openWorldTools.any { it.name == "material_create_pbr" })
+        assertTrue(openWorldTools.any { it.name == "material_assign_mesh" })
+        assertTrue(openWorldTools.any { it.name == "procedural_seed_set" })
+        assertTrue(openWorldTools.any { it.name == "biome_define" })
+        assertTrue(openWorldTools.any { it.name == "chunk_stream_configure" })
+        assertTrue(openWorldTools.any { it.name == "multimesh_populate" })
+        assertFalse(openWorldTools.any { it.name == "touch_controls_attach" })
+
         assertEquals(90, BridgeToolCatalog.selectTools("cualquiera", AgentToolScope.ALL_62).size)
     }
 

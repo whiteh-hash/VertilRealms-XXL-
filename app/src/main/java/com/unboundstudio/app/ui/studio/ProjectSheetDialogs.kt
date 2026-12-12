@@ -143,7 +143,7 @@ fun ProjectSheetDialog(
                         }
                     }
 
-                    Text("Cámara inicial", style = MaterialTheme.typography.labelMedium)
+                    Text("Cámara de referencia (opcional)", style = MaterialTheme.typography.labelMedium)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -277,7 +277,8 @@ fun PlanApprovalCard(
 
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)),
         modifier = Modifier
             .fillMaxWidth()

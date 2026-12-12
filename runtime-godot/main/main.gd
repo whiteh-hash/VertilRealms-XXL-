@@ -578,6 +578,17 @@ func _aplicar_paneo(rel: Vector2) -> void:
 
 ## ---------------------------------------- Hooks desde GodotBridge / Studio
 
+func _tiene_world_streaming(nodo: Node) -> bool:
+	if nodo == null:
+		return false
+	if nodo is UnboundWorldStreaming:
+		return true
+	for c in nodo.get_children():
+		if _tiene_world_streaming(c):
+			return true
+	return false
+
+
 func notificar_mutacion_puente(herramienta: String, args: Dictionary, evidencia: Variant = null) -> void:
 	_sincronizar_cesion_escena()
 	# Si el usuario está manipulando la cámara o ya tomó el control manual, no moverle la vista inesperadamente
@@ -603,6 +614,15 @@ func notificar_mutacion_puente(herramienta: String, args: Dictionary, evidencia:
 			target_hint = String((evidencia as Dictionary).get("nodo", "")).strip_edges()
 		if target_hint == "" and args.has("ruta") and herramienta == "node_set_property":
 			target_hint = _active_subject_path
+		var obj_root := _resolver_objetivo_encuadre(target_hint)
+		if obj_root != null and _tiene_world_streaming(obj_root) and (target_hint == "" or target_hint == "/root/VertilSandbox"):
+			_desired_target = Vector3(0.0, 2.2, 0.0)
+			_desired_yaw = DEFAULT_YAW
+			_desired_pitch = -0.24
+			_desired_distance = 28.0
+			_min_orbit_distance = 1.5
+			_max_orbit_distance = 600.0
+			return
 		enfocar_ruta_o_sandbox(target_hint, false)
 
 

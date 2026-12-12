@@ -70,7 +70,8 @@ fun WorkspacePromptPane(state: StudioUiState, vm: StudioViewModel) {
     ) {
         Surface(
             shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+            color = MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier
                 .fillMaxWidth()
@@ -237,7 +238,8 @@ fun WorkspacePromptPane(state: StudioUiState, vm: StudioViewModel) {
                 state.agentMessages.take(8).forEach { msg ->
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         border = BorderStroke(
                             1.dp,
                             when {
@@ -355,7 +357,8 @@ fun WorkspacePromptPane(state: StudioUiState, vm: StudioViewModel) {
         Surface(
             onClick = { vm.toggleAdvancedDirectTools() },
             shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
+            color = MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("workspace_toggle_advanced_tools"),
@@ -463,7 +466,8 @@ fun WorkspaceToolsLogPane(state: StudioUiState) {
         items(state.logs) { log ->
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                color = MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(
                     1.dp,
                     if (log.ok) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error,
@@ -571,6 +575,7 @@ fun WorkspaceSceneTreePane(state: StudioUiState, vm: StudioViewModel) {
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
                     },
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = (node.profundidad.coerceAtMost(5) * 10).dp)

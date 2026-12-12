@@ -53,6 +53,7 @@ func set_seed(seed_value: Variant, frequency: float = 0.025, amplitude: float = 
 	noise_frequency = clampf(frequency, 0.0005, 1.0)
 	height_amplitude = clampf(amplitude, 0.0, 512.0)
 	_sync_noise()
+	_rebuild_loaded_chunks()
 	return {
 		"seed": world_seed,
 		"frequency": noise_frequency,
@@ -97,7 +98,7 @@ func define_biome(biome_id: String, cfg: Dictionary) -> Dictionary:
 	var bid := biome_id.strip_edges()
 	if bid == "":
 		return { "ok": false, "error": "id de bioma vacío" }
-	var ground_col := Color(0.24, 0.48, 0.28, 1.0)
+	var ground_col := Color(0.20, 0.38, 0.18, 1.0)
 	if cfg.get("ground_color") is Color:
 		ground_col = cfg["ground_color"] as Color
 	var entry := {
@@ -105,7 +106,7 @@ func define_biome(biome_id: String, cfg: Dictionary) -> Dictionary:
 		"min_height": float(cfg.get("min_height", -100.0)),
 		"max_height": float(cfg.get("max_height", 100.0)),
 		"ground_color": ground_col,
-		"roughness": clampf(float(cfg.get("roughness", 0.85)), 0.0, 1.0),
+		"roughness": clampf(float(cfg.get("roughness", 0.88)), 0.0, 1.0),
 		"metallic": clampf(float(cfg.get("metallic", 0.0)), 0.0, 1.0),
 		"density_multiplier": clampf(float(cfg.get("density_multiplier", 1.0)), 0.0, 4.0),
 		"tags": cfg.get("tags", []) if cfg.get("tags", []) is Array else [],
@@ -113,6 +114,7 @@ func define_biome(biome_id: String, cfg: Dictionary) -> Dictionary:
 	_biomes[bid] = entry
 	if not _biome_order.has(bid):
 		_biome_order.append(bid)
+	_rebuild_loaded_chunks()
 	return {
 		"ok": true,
 		"biome_id": bid,
@@ -214,6 +216,100 @@ func update_focus(world_pos: Vector3, flush_all: bool = false) -> Dictionary:
 	}
 
 
+func _rebuild_loaded_chunks() -> void:
+	if _loaded_chunks.is_empty():
+		return
+	var coords: Array = _loaded_chunks.keys()
+	for raw_k in coords:
+		var coord := raw_k as Vector2i
+		var old_node := _loaded_chunks[coord] as Node3D
+		if old_node != null and is_instance_valid(old_node):
+			if old_node.get_parent() == self:
+				remove_child(old_node)
+			old_node.free()
+		_loaded_chunks[coord] = _create_chunk_node(coord)
+
+
+func _build_terrain_chunk_mesh(center_x: float, center_z: float, subdivs: int = 8) -> Dictionary:
+	var half := chunk_size * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var grid_verts: Array = []
+	var grid_cols: Array = []
+	var dominant_roughness := 0.88
+	var dominant_metallic := 0.0
+
+	for iz in range(subdivs + 1):
+		var row_v: Array = []
+		var row_c: Array = []
+		var tz := float(iz) / float(subdivs)
+		var lz := -half + tz * chunk_size
+		var wz := center_z + lz
+		for ix in range(subdivs + 1):
+			var tx := float(ix) / float(subdivs)
+			var lx := -half + tx * chunk_size
+			var wx := center_x + lx
+			var vy := sample_height(wx, wz)
+			var b := sample_biome_for_height(vy)
+			var base_col := Color(0.20, 0.36, 0.22, 1.0)
+			if not b.is_empty():
+				base_col = b["ground_color"] as Color
+				dominant_roughness = float(b.get("roughness", dominant_roughness))
+				dominant_metallic = float(b.get("metallic", dominant_metallic))
+			# Variación orgánica suave por altura para lectura visual de relieve
+			var shade := clampf(0.86 + (vy / maxf(height_amplitude, 1.0)) * 0.16, 0.72, 1.12)
+			var vcol := Color(
+				clampf(base_col.r * shade, 0.0, 1.0),
+				clampf(base_col.g * shade, 0.0, 1.0),
+				clampf(base_col.b * shade, 0.0, 1.0),
+				1.0
+			)
+			row_v.append(Vector3(lx, vy, lz))
+			row_c.append(vcol)
+		grid_verts.append(row_v)
+		grid_cols.append(row_c)
+
+	for iz in range(subdivs):
+		for ix in range(subdivs):
+			var v00: Vector3 = grid_verts[iz][ix]
+			var v10: Vector3 = grid_verts[iz][ix + 1]
+			var v01: Vector3 = grid_verts[iz + 1][ix]
+			var v11: Vector3 = grid_verts[iz + 1][ix + 1]
+
+			var c00: Color = grid_cols[iz][ix]
+			var c10: Color = grid_cols[iz][ix + 1]
+			var c01: Color = grid_cols[iz + 1][ix]
+			var c11: Color = grid_cols[iz + 1][ix + 1]
+
+			st.set_color(c00)
+			st.set_uv(Vector2(float(ix) / subdivs, float(iz) / subdivs))
+			st.add_vertex(v00)
+			st.set_color(c10)
+			st.set_uv(Vector2(float(ix + 1) / subdivs, float(iz) / subdivs))
+			st.add_vertex(v10)
+			st.set_color(c11)
+			st.set_uv(Vector2(float(ix + 1) / subdivs, float(iz + 1) / subdivs))
+			st.add_vertex(v11)
+
+			st.set_color(c00)
+			st.set_uv(Vector2(float(ix) / subdivs, float(iz) / subdivs))
+			st.add_vertex(v00)
+			st.set_color(c11)
+			st.set_uv(Vector2(float(ix + 1) / subdivs, float(iz + 1) / subdivs))
+			st.add_vertex(v11)
+			st.set_color(c01)
+			st.set_uv(Vector2(float(ix) / subdivs, float(iz + 1) / subdivs))
+			st.add_vertex(v01)
+
+	st.generate_normals()
+	return {
+		"mesh": st.commit(),
+		"roughness": dominant_roughness,
+		"metallic": dominant_metallic,
+	}
+
+
 func _create_chunk_node(coord: Vector2i) -> Node3D:
 	var chunk := Node3D.new()
 	chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
@@ -231,18 +327,12 @@ func _create_chunk_node(coord: Vector2i) -> Node3D:
 	if create_ground_mesh:
 		var mi := MeshInstance3D.new()
 		mi.name = "Ground"
-		var plane := PlaneMesh.new()
-		plane.size = Vector2(chunk_size, chunk_size)
-		mi.mesh = plane
-		mi.position = Vector3(0.0, h * 0.15, 0.0)
+		var built := _build_terrain_chunk_mesh(center_x, center_z, 8)
+		mi.mesh = built["mesh"] as ArrayMesh
 		var mat := StandardMaterial3D.new()
-		if not biome.is_empty():
-			mat.albedo_color = biome["ground_color"] as Color
-			mat.roughness = float(biome["roughness"])
-			mat.metallic = float(biome["metallic"])
-		else:
-			mat.albedo_color = Color(0.22, 0.28, 0.34, 1.0)
-			mat.roughness = 0.88
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = float(built.get("roughness", 0.88))
+		mat.metallic = float(built.get("metallic", 0.0))
 		mi.material_override = mat
 		chunk.add_child(mi)
 

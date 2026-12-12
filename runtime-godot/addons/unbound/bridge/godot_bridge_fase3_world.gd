@@ -197,6 +197,15 @@ static func _t_entity_density_define(bridge: Node, args: Dictionary) -> Dictiona
 	return _ok(res)
 
 
+static func _find_streamer_under(node: Node) -> Node:
+	if node is UnboundWorldStreaming:
+		return node
+	for c in node.get_children():
+		if c is UnboundWorldStreaming:
+			return c
+	return null
+
+
 static func _t_multimesh_populate(bridge: Node, args: Dictionary) -> Dictionary:
 	var parent_path := String(args.get("padre", "/root")).strip_edges()
 	var parent := bridge.get_tree().root.get_node_or_null(NodePath(parent_path))
@@ -215,8 +224,19 @@ static func _t_multimesh_populate(bridge: Node, args: Dictionary) -> Dictionary:
 		if mesh_res == null:
 			return _err("No se pudo cargar Mesh desde: %s" % mesh_path)
 
+	var streamer_node: Node = null
+	var streamer_path := String(args.get("streamer", "")).strip_edges()
+	if streamer_path != "":
+		streamer_node = bridge.get_tree().root.get_node_or_null(NodePath(streamer_path))
+	if streamer_node == null:
+		streamer_node = _find_streamer_under(parent)
+
+	var albedo_override: Variant = null
+	if args.has("albedo_color") or args.has("color"):
+		albedo_override = _parse_color(bridge, args.get("albedo_color", args.get("color", null)))
+
 	var area := _parse_vec2(bridge, args.get("area_size", null), Vector2(32.0, 32.0))
-	var res := UnboundWorldOptimization.populate_multimesh(parent, name_str, args, area, mesh_res)
+	var res := UnboundWorldOptimization.populate_multimesh(parent, name_str, args, area, mesh_res, streamer_node, albedo_override)
 	if not bool(res.get("ok", false)):
 		return _err(String(res.get("error", "Error poblando MultiMesh")), res)
 	return _ok(res)

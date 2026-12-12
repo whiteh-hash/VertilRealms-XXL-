@@ -69,8 +69,11 @@ object BridgeToolCatalog {
         )
         val triggeredNames = LinkedHashSet<String>()
 
-        if (lower.contains("tactil") || lower.contains("táctil") || lower.contains("joystick") ||
-            lower.contains("control") || lower.contains("runner") || lower.contains("jugador")
+        val asksNoCharacter = lower.contains("sin personaje") || lower.contains("sin jugador")
+        if ((lower.contains("tactil") || lower.contains("táctil") || lower.contains("joystick") ||
+                lower.contains("control") || lower.contains("runner") ||
+                (lower.contains("jugador") && !asksNoCharacter) ||
+                (lower.contains("personaje") && !asksNoCharacter))
         ) {
             triggeredNames.add("touch_controls_attach")
         }
@@ -103,22 +106,48 @@ object BridgeToolCatalog {
                 ),
             )
         }
-        if (lower.contains("mundo") || lower.contains("abierto") || lower.contains("streaming") ||
-            lower.contains("bioma") || lower.contains("terreno") || lower.contains("bosque") ||
-            lower.contains("chunk")
+        if (lower.contains("luz") || lower.contains("luces") || lower.contains("ilumin") ||
+            lower.contains("sol") || lower.contains("cielo") || lower.contains("ambiente") ||
+            lower.contains("niebla") || lower.contains("atardecer") || lower.contains("noche") ||
+            lower.contains("sombra") || lower.contains("glow")
         ) {
             triggeredNames.addAll(
                 listOf(
-                    "chunk_stream_configure",
-                    "biome_define",
-                    "procedural_seed_set",
-                    "multimesh_populate",
-                    "occluder_generate",
-                    "impostor_assign",
-                    "pool_configure",
-                    "entity_density_define",
+                    "environment_setup",
+                    "light_setup_shadows",
+                    "material_create_pbr",
+                    "material_assign_mesh",
                 ),
             )
+        }
+        if (lower.contains("mundo") || lower.contains("abierto") || lower.contains("streaming") ||
+            lower.contains("bioma") || lower.contains("terreno") || lower.contains("bosque") ||
+            lower.contains("chunk") || lower.contains("infinit") || lower.contains("arbol") ||
+            lower.contains("árbol") || lower.contains("arbor") || lower.contains("vegeta") ||
+            lower.contains("pasto") || lower.contains("cesped") || lower.contains("césped") ||
+            lower.contains("hierba") || lower.contains("paisaje") || lower.contains("naturaleza") ||
+            lower.contains("isla") || lower.contains("montaña") || lower.contains("montana") ||
+            lower.contains("pradera") || lower.contains("selva")
+        ) {
+            triggeredNames.addAll(
+                listOf(
+                    "procedural_seed_set",
+                    "biome_define",
+                    "chunk_stream_configure",
+                    "multimesh_populate",
+                    "entity_density_define",
+                    "impostor_assign",
+                    "environment_setup",
+                    "light_setup_shadows",
+                    "material_create_pbr",
+                    "material_assign_mesh",
+                ),
+            )
+            if (lower.contains("optim") || lower.contains("occlud") || lower.contains("ciudad") ||
+                lower.contains("edificio") || lower.contains("pool")
+            ) {
+                triggeredNames.addAll(listOf("occluder_generate", "pool_configure"))
+            }
         }
         if (lower.contains("asset") || lower.contains("modelo") || lower.contains("gltf") ||
             lower.contains("glb") || lower.contains("obj") || lower.contains("fbx") ||
@@ -188,8 +217,12 @@ object BridgeToolCatalog {
         }
 
         val recommendedDefaults = listOf(
-            "game_capture",
             "studio_camera_control",
+            "game_capture",
+            "environment_setup",
+            "light_setup_shadows",
+            "material_create_pbr",
+            "material_assign_mesh",
             "scene_instantiate",
             "node_duplicate",
             "script_read",
@@ -198,10 +231,6 @@ object BridgeToolCatalog {
             "resource_manage",
             "node_group_manage",
             "test_run_design_checks",
-            "environment_setup",
-            "light_setup_shadows",
-            "material_create_pbr",
-            "material_assign_mesh",
             "camera_rig_attach",
             "flow_state_register",
             "flow_go",
@@ -419,11 +448,11 @@ object BridgeToolCatalog {
         tool("pointer_selector_attach", "capa1_module", "Adjunta selector táctil 2D/3D/grid para juegos de tablero, cartas o puzle.", obj("padre" to strProp("Ruta del padre"), "nombre" to strProp("Nombre"), "config" to objProp("Modo grid/2d/3d")), req("padre")),
 
         // --- Fase 2 Presentation & Feedback (14) ---
-        tool("shader_create", "fase2", "Crea y valida un shader .gdshader y opcionalmente ShaderMaterial .tres.", obj("codigo" to strProp("Código completo del shader"), "ruta" to strProp("Ruta .gdshader"), "ruta_material" to strProp("Ruta .tres opcional")), req("codigo")),
-        tool("shader_set_param", "fase2", "Modifica un uniforme de un ShaderMaterial.", obj("ruta_material" to strProp("Ruta .tres"), "nodo" to strProp("O ruta de nodo"), "parametro" to strProp("Nombre del uniforme"), "valor" to anyProp("Valor")), req("parametro", "valor")),
-        tool("material_create_pbr", "fase2", "Crea un StandardMaterial3D PBR (albedo, metallic, roughness, emission).", obj("ruta" to strProp("Ruta .tres"), "albedo_color" to objProp("Color r,g,b,a"), "metallic" to numProp("0..1"), "roughness" to numProp("0..1"), "emission_color" to objProp("Color emisión opcional"))),
-        tool("material_set_param", "fase2", "Modifica una propiedad de un StandardMaterial3D.", obj("ruta_material" to strProp("Ruta .tres"), "nodo" to strProp("O nodo"), "propiedad" to strProp("Propiedad"), "valor" to anyProp("Valor")), req("propiedad", "valor")),
-        tool("material_assign_mesh", "fase2", "Asigna un Material .tres o material PBR inline (albedo_color, metallic, roughness, emission_color) a GeometryInstance3D/CSG.", obj("nodo" to strProp("Ruta del nodo 3D"), "ruta_material" to strProp("Ruta .tres opcional"), "albedo_color" to objProp("Color inline opcional r,g,b,a"), "metallic" to numProp("0..1 opcional"), "roughness" to numProp("0..1 opcional"), "emission_color" to objProp("Color emisión opcional")), req("nodo")),
+        tool("shader_create", "fase2", "Crea y valida un shader .gdshader en caché (_resource_cache) y opcionalmente ShaderMaterial.", obj("nombre" to strProp("Alias único opcional en caché"), "codigo" to strProp("Código completo del shader"), "ruta" to strProp("Ruta .gdshader opcional"), "ruta_material" to strProp("Ruta .tres opcional"), "create_material" to boolProp("Crear también ShaderMaterial en caché")), req("codigo")),
+        tool("shader_set_param", "fase2", "Modifica un uniforme de un ShaderMaterial.", obj("ruta_material" to strProp("Ruta .tres o res_mem://..."), "nodo" to strProp("O ruta de nodo"), "parametro" to strProp("Nombre del uniforme"), "valor" to anyProp("Valor")), req("parametro", "valor")),
+        tool("material_create_pbr", "fase2", "Crea un StandardMaterial3D PBR en caché (_resource_cache) y devuelve su id res_mem://<nombre>.", obj("nombre" to strProp("Alias único en caché (ej. GrassMat)"), "ruta" to strProp("Ruta .tres opcional"), "albedo_color" to objProp("Color r,g,b,a"), "albedo" to objProp("Alias de albedo_color"), "color" to objProp("Alias de albedo_color"), "metallic" to numProp("0..1"), "roughness" to numProp("0..1"), "emission_color" to objProp("Color emisión opcional"), "emission" to objProp("Alias de emission_color"))),
+        tool("material_set_param", "fase2", "Modifica una propiedad de un StandardMaterial3D.", obj("ruta_material" to strProp("Ruta .tres o res_mem://..."), "nodo" to strProp("O nodo"), "propiedad" to strProp("Propiedad"), "valor" to anyProp("Valor")), req("propiedad", "valor")),
+        tool("material_assign_mesh", "fase2", "Asigna un Material (.tres o res_mem://...) o PBR inline a GeometryInstance3D, grupo Node3D o Mesh/PrimitiveMesh en caché.", obj("nodo" to strProp("Ruta del nodo 3D, padre Node3D o res_mem://Mesh"), "material" to strProp("ID res_mem://... o ruta .tres opcional"), "material_id" to strProp("Alias de material"), "ruta_material" to strProp("Ruta .tres o res_mem://... opcional"), "material_override" to strProp("Alias de material"), "albedo_color" to objProp("Color inline opcional r,g,b,a"), "albedo" to objProp("Alias de albedo_color"), "color" to objProp("Alias de albedo_color"), "metallic" to numProp("0..1 opcional"), "roughness" to numProp("0..1 opcional"), "emission_color" to objProp("Color emisión opcional"), "emission" to objProp("Alias de emission_color")), req("nodo")),
         tool("environment_setup", "fase2", "Crea/actualiza WorldEnvironment con cielo, glow, niebla y tonemap ACES.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "background_mode" to strProp("sky|color"), "glow_enabled" to boolProp("Glow"), "fog_enabled" to boolProp("Niebla")), req("padre")),
         tool("light_setup_shadows", "fase2", "Configura luz DirectionalLight3D, OmniLight3D o SpotLight3D con sombras.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "tipo" to strProp("directional|omni|spot"), "shadows" to boolProp("Activar sombras"), "energy" to numProp("Energía"), "rotation_deg" to objProp("Vector3 rotación")), req("padre")),
         tool("animation_add_clip", "fase2", "Crea clip procedural en AnimationPlayer con pistas clave.", obj("nodo" to strProp("Nodo objetivo"), "nombre_clip" to strProp("Nombre del clip"), "duracion" to numProp("Segundos"), "loop" to boolProp("Bucle"), "tracks" to arrObjProp("Lista de tracks")), req("nodo", "nombre_clip")),
@@ -438,7 +467,7 @@ object BridgeToolCatalog {
         tool("chunk_stream_configure", "fase3", "Configura streaming de chunks por foco alrededor del jugador.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "streamer" to strProp("Ruta existente opcional"), "chunk_size" to numProp("Tamaño de chunk"), "active_radius" to intProp("Radio en chunks"), "step_now" to boolProp("Actualizar ahora"))),
         tool("biome_define", "fase3", "Define un bioma procedural por rango de altura y color PBR.", obj("streamer" to strProp("Ruta UnboundWorldStreaming"), "padre" to strProp("Padre si crea nuevo"), "id" to strProp("ID del bioma"), "min_height" to numProp("Altura mín"), "max_height" to numProp("Altura máx"), "ground_color" to objProp("Color r,g,b,a")), req("id")),
         tool("procedural_seed_set", "fase3", "Fija semilla determinista y FastNoiseLite en el streamer.", obj("streamer" to strProp("Ruta UnboundWorldStreaming"), "padre" to strProp("Padre si crea nuevo"), "seed" to intProp("Semilla numérica"), "frequency" to numProp("Frecuencia de ruido"), "height_amplitude" to numProp("Amplitud de altura")), req("seed")),
-        tool("multimesh_populate", "fase3", "Puebla un MultiMeshInstance3D con instancias sembradas.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "shape" to strProp("box|sphere|cylinder"), "count" to intProp("Número de instancias"), "area_size" to objProp("Vector2 x,y")), req("padre")),
+        tool("multimesh_populate", "fase3", "Puebla un MultiMeshInstance3D con instancias sembradas y acopladas a la altura del terreno si existe UnboundWorldStreaming.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "streamer" to strProp("Ruta opcional de UnboundWorldStreaming"), "shape" to strProp("tree|grass|rock|box|sphere|cylinder"), "count" to intProp("Número de instancias"), "area_size" to objProp("Vector2 x,y"), "seed" to intProp("Semilla determinista opcional"), "use_colors" to boolProp("Variación orgánica de color por instancia"), "min_scale" to numProp("Escala mínima opcional"), "max_scale" to numProp("Escala máxima opcional"), "albedo_color" to objProp("Color PBR opcional r,g,b,a")), req("padre")),
         tool("occluder_generate", "fase3", "Genera OccluderInstance3D (box, quad, array) para oclusión.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "kind" to strProp("box|quad|array"), "size" to objProp("Vector3 tamaño")), req("padre")),
         tool("impostor_assign", "fase3", "Asigna rango cercano al detalle y proxy billboard lejano.", obj("padre" to strProp("Padre"), "detail_node" to strProp("Nodo detalle"), "impostor_name" to strProp("Nombre del impostor"), "switch_distance" to numProp("Distancia de cambio")), req("detail_node")),
         tool("pool_configure", "fase3", "Crea y pre-calienta un pool reutilizable UnboundNodePool.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "node_class" to strProp("Clase de nodo"), "prewarm" to intProp("Instancias iniciales"), "max_capacity" to intProp("Capacidad máxima")), req("padre")),

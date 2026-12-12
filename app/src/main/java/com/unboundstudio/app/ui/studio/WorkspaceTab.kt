@@ -118,7 +118,8 @@ fun WorkspaceTab(state: StudioUiState, vm: StudioViewModel) {
             state.resumePromptProject?.let { interrupted ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -235,7 +236,8 @@ private fun StudioTopToolbar(
     ) {
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(
                 1.dp,
                 if (state.agentRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
@@ -287,7 +289,8 @@ private fun StudioTopToolbar(
             // Controles compactos de cámara orbital 3D (Encuadrar, Perspectiva/Top/Front/Side, Grilla)
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 modifier = Modifier.blockUnderlyingTouches(),
             ) {
@@ -450,7 +453,8 @@ private fun HiddenPanelRevealPill(
                 )
             },
         shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(
             1.dp,
             if (agentRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
@@ -490,7 +494,8 @@ private fun CompactStudioDock(
             .blockUnderlyingTouches()
             .testTag("studio_panel_compacto"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(
             1.dp,
             if (state.agentRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
@@ -611,7 +616,8 @@ private fun ExpandedStudioSheetPortrait(
             .blockUnderlyingTouches()
             .testTag("studio_panel_expandido"),
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 6.dp,
     ) {
@@ -639,7 +645,8 @@ private fun ExpandedStudioDockLandscape(
             .blockUnderlyingTouches()
             .testTag("studio_panel_expandido"),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 6.dp,
     ) {
@@ -950,7 +957,8 @@ private fun RecoveryControlPill(
             .blockUnderlyingTouches()
             .testTag(testTag),
         shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(
             1.dp,
             if (enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,

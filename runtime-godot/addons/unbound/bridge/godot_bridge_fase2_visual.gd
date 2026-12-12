@@ -121,32 +121,63 @@ static func _t_shader_create(bridge: Node, args: Dictionary) -> Dictionary:
             return _err("verify falló: el .gdshader no re-cargó correctamente")
         shader = reloaded
 
+    var nombre_shader := String(args.get("nombre", "")).strip_edges()
+    if nombre_shader == "" and ruta_shader != "":
+        nombre_shader = ruta_shader.get_file().get_basename()
+    var reg_shader: Dictionary = bridge.call("_registrar_recurso_en_cache", shader, nombre_shader)
+
     var ruta_mat := String(args.get("ruta_material", "")).strip_edges()
     var saved_mat_phys := ""
-    if ruta_mat != "":
-        if not (ruta_mat.begins_with("res://") or ruta_mat.begins_with("user://unbound/")) or not ruta_mat.ends_with(".tres"):
-            return _err("ruta_material debe terminar en .tres dentro de res:// o user://unbound/: %s" % ruta_mat)
+    var reg_mat: Dictionary = {}
+    if ruta_mat != "" or bool(args.get("create_material", false)):
         var smat := ShaderMaterial.new()
         smat.shader = shader
-        saved_mat_phys = String(bridge.call("_ruta_escritura", ruta_mat))
-        DirAccess.make_dir_recursive_absolute(saved_mat_phys.get_base_dir())
-        var err_s := ResourceSaver.save(smat, saved_mat_phys)
-        if err_s != OK:
-            return _err("ResourceSaver.save falló para ShaderMaterial: %s" % error_string(err_s))
-        var reloaded_mat := load(saved_mat_phys) as ShaderMaterial
-        if reloaded_mat == null or reloaded_mat.shader == null:
-            return _err("verify falló: ShaderMaterial no re-cargó correctamente")
+        if ruta_mat != "":
+            if not (ruta_mat.begins_with("res://") or ruta_mat.begins_with("user://unbound/")) or not ruta_mat.ends_with(".tres"):
+                return _err("ruta_material debe terminar en .tres dentro de res:// o user://unbound/: %s" % ruta_mat)
+            saved_mat_phys = String(bridge.call("_ruta_escritura", ruta_mat))
+            DirAccess.make_dir_recursive_absolute(saved_mat_phys.get_base_dir())
+            var err_s := ResourceSaver.save(smat, saved_mat_phys)
+            if err_s != OK:
+                return _err("ResourceSaver.save falló para ShaderMaterial: %s" % error_string(err_s))
+            var reloaded_mat := load(saved_mat_phys) as ShaderMaterial
+            if reloaded_mat == null or reloaded_mat.shader == null:
+                return _err("verify falló: ShaderMaterial no re-cargó correctamente")
+            smat = reloaded_mat
+        var mat_name := ruta_mat.get_file().get_basename() if ruta_mat != "" else (nombre_shader + "_Mat" if nombre_shader != "" else "")
+        reg_mat = bridge.call("_registrar_recurso_en_cache", smat, mat_name)
 
+    var shader_id := String(reg_shader.get("id", ""))
+    var mat_id := String(reg_mat.get("id", ""))
     return _ok({
-        "ruta": ruta_shader,
+        "id": shader_id,
+        "ruta": ruta_shader if ruta_shader != "" else shader_id,
         "ruta_fisica": saved_shader_phys,
-        "ruta_material": ruta_mat,
+        "id_material": mat_id,
+        "ruta_material": ruta_mat if ruta_mat != "" else mat_id,
+        "en_cache": true,
         "lines": codigo.split("\n").size(),
     })
 
 
+static func _find_material_in_subtree(node: Node) -> Material:
+    if node is GeometryInstance3D:
+        var geom := node as GeometryInstance3D
+        if geom.material_override != null:
+            return geom.material_override
+        if geom is MeshInstance3D:
+            var active := (geom as MeshInstance3D).get_active_material(0)
+            if active != null:
+                return active
+    for c in node.get_children():
+        var found := _find_material_in_subtree(c)
+        if found != null:
+            return found
+    return null
+
+
 static func _resolve_material(bridge: Node, args: Dictionary) -> Dictionary:
-    var ruta_mat := String(args.get("ruta_material", "")).strip_edges()
+    var ruta_mat := String(args.get("ruta_material", args.get("material", args.get("material_id", "")))).strip_edges()
     if ruta_mat != "":
         var cached := bridge.call("_resolver_recurso_o_cache", ruta_mat) as Material
         if cached != null:
@@ -157,12 +188,19 @@ static func _resolve_material(bridge: Node, args: Dictionary) -> Dictionary:
 
     var nodo_path := String(args.get("nodo", "")).strip_edges()
     if nodo_path != "":
-        var node := bridge.get_tree().root.get_node_or_null(NodePath(nodo_path)) as GeometryInstance3D
+        var node: Node = bridge.call("_resolver_nodo", nodo_path) as Node
         if node == null:
+            var res_target := bridge.call("_resolver_recurso_o_cache", nodo_path) as Resource
+            if res_target is Material:
+                return { "ok": true, "material": res_target, "save_path": "" }
+            if res_target is PrimitiveMesh and (res_target as PrimitiveMesh).material != null:
+                return { "ok": true, "material": (res_target as PrimitiveMesh).material, "save_path": "" }
+            if res_target is Mesh and (res_target as Mesh).get_surface_count() > 0:
+                var smat := (res_target as Mesh).surface_get_material(0)
+                if smat != null:
+                    return { "ok": true, "material": smat, "save_path": "" }
             return { "ok": false, "error": "Nodo GeometryInstance3D no existe: %s" % nodo_path }
-        var mat: Material = node.material_override
-        if mat == null and node is MeshInstance3D:
-            mat = (node as MeshInstance3D).get_active_material(0)
+        var mat: Material = _find_material_in_subtree(node)
         if mat == null:
             return { "ok": false, "error": "El nodo no tiene Material asignado: %s" % nodo_path }
         return { "ok": true, "material": mat, "save_path": "" }
@@ -195,9 +233,14 @@ static func _t_shader_set_param(bridge: Node, args: Dictionary) -> Dictionary:
 
 
 static func _t_material_create_pbr(bridge: Node, args: Dictionary) -> Dictionary:
-    var albedo: Variant = _parse_color(bridge, args.get("albedo_color", null))
-    var emission: Variant = _parse_color(bridge, args.get("emission_color", null))
-    var mat := UnboundVisualFx.create_pbr_material(args, albedo, emission)
+    var cfg := args.duplicate(true)
+    var raw_albedo: Variant = args.get("albedo_color", args.get("albedo", args.get("color", null)))
+    var raw_emission: Variant = args.get("emission_color", args.get("emission", null))
+    if raw_emission != null and not cfg.has("emission_enabled"):
+        cfg["emission_enabled"] = true
+    var albedo: Variant = _parse_color(bridge, raw_albedo)
+    var emission: Variant = _parse_color(bridge, raw_emission)
+    var mat := UnboundVisualFx.create_pbr_material(cfg, albedo, emission)
 
     var ruta := String(args.get("ruta", "")).strip_edges()
     if ruta != "":
@@ -213,8 +256,17 @@ static func _t_material_create_pbr(bridge: Node, args: Dictionary) -> Dictionary
             return _err("verify falló: StandardMaterial3D no re-cargó")
         mat = reloaded
 
+    var nombre_pedido := String(args.get("nombre", args.get("id", ""))).strip_edges()
+    if nombre_pedido == "" and ruta != "":
+        nombre_pedido = ruta.get_file().get_basename()
+    var reg: Dictionary = bridge.call("_registrar_recurso_en_cache", mat, nombre_pedido)
+    var cache_id := String(reg.get("id", ""))
+
     return _ok({
-        "ruta": ruta,
+        "id": cache_id,
+        "nombre": String(reg.get("nombre", "")),
+        "ruta": ruta if ruta != "" else cache_id,
+        "en_cache": true,
         "tipo": mat.get_class(),
         "albedo_color": _to_json(bridge, mat.albedo_color),
         "metallic": mat.metallic,
@@ -248,51 +300,120 @@ static func _t_material_set_param(bridge: Node, args: Dictionary) -> Dictionary:
     })
 
 
+static func _apply_material_to_tree(node: Node, mat: Material, has_sidx: bool, sidx: int) -> int:
+    var applied := 0
+    if node is GeometryInstance3D:
+        var geom := node as GeometryInstance3D
+        if has_sidx and geom is MeshInstance3D:
+            (geom as MeshInstance3D).set_surface_override_material(sidx, mat)
+        else:
+            geom.material_override = mat
+        applied += 1
+    for c in node.get_children():
+        applied += _apply_material_to_tree(c, mat, has_sidx, sidx)
+    return applied
+
+
 static func _t_material_assign_mesh(bridge: Node, args: Dictionary) -> Dictionary:
     var node_path := String(args.get("nodo", "")).strip_edges()
-    var geom := bridge.get_tree().root.get_node_or_null(NodePath(node_path)) as GeometryInstance3D
-    if geom == null:
-        return _err("El nodo GeometryInstance3D no existe: %s" % node_path)
-
     var mat: Material = null
     var mat_arg: Variant = args.get("material", null)
-    if mat_arg == null and args.has("ruta_material") and String(args.get("ruta_material", "")).strip_edges() != "":
-        mat_arg = String(args.get("ruta_material", "")).strip_edges()
+    if mat_arg == null:
+        for alt_key in ["ruta_material", "material_id", "material_override", "id"]:
+            var candidate := String(args.get(alt_key, "")).strip_edges()
+            if candidate != "":
+                mat_arg = candidate
+                break
+
     if mat_arg is String:
         var mpath := String(mat_arg).strip_edges()
-        mat = bridge.call("_resolver_recurso_o_cache", mpath) as Material
+        var resolved_res := bridge.call("_resolver_recurso_o_cache", mpath) as Resource
+        if resolved_res is Material:
+            mat = resolved_res as Material
+        elif resolved_res is Shader:
+            var sm := ShaderMaterial.new()
+            sm.shader = resolved_res as Shader
+            mat = sm
     elif mat_arg is Dictionary:
         var md := mat_arg as Dictionary
         mat = UnboundVisualFx.create_pbr_material(
             md,
-            _parse_color(bridge, md.get("albedo_color", null)),
-            _parse_color(bridge, md.get("emission_color", null))
+            _parse_color(bridge, md.get("albedo_color", md.get("albedo", md.get("color", null)))),
+            _parse_color(bridge, md.get("emission_color", md.get("emission", null)))
         )
-    elif args.has("albedo_color") or args.has("emission_color") or args.has("metallic") or args.has("roughness"):
+
+    if mat == null and (
+        args.has("albedo_color")
+        or args.has("albedo")
+        or args.has("color")
+        or args.has("emission_color")
+        or args.has("emission")
+        or args.has("metallic")
+        or args.has("roughness")
+    ):
+        var inline_cfg := args.duplicate(true)
+        if (args.has("emission_color") or args.has("emission")) and not inline_cfg.has("emission_enabled"):
+            inline_cfg["emission_enabled"] = true
         mat = UnboundVisualFx.create_pbr_material(
-            args,
-            _parse_color(bridge, args.get("albedo_color", null)),
-            _parse_color(bridge, args.get("emission_color", null))
+            inline_cfg,
+            _parse_color(bridge, args.get("albedo_color", args.get("albedo", args.get("color", null)))),
+            _parse_color(bridge, args.get("emission_color", args.get("emission", null)))
         )
 
     if mat == null:
         return _err("No se pudo resolver o crear el Material a asignar")
 
-    if args.has("surface_idx") and geom is MeshInstance3D:
-        var sidx := int(args["surface_idx"])
-        var mi := geom as MeshInstance3D
-        mi.set_surface_override_material(sidx, mat)
-        if mi.get_surface_override_material(sidx) != mat:
-            return _err("verify falló: surface_override_material no coincide")
-    else:
-        geom.material_override = mat
-        if geom.material_override != mat:
-            return _err("verify falló: material_override no coincide")
+    var has_sidx := args.has("surface_idx")
+    var sidx := int(args.get("surface_idx", 0))
+    var target_node: Node = bridge.call("_resolver_nodo", node_path) as Node
+    if target_node != null:
+        if target_node is GeometryInstance3D:
+            var geom := target_node as GeometryInstance3D
+            if has_sidx and geom is MeshInstance3D:
+                var mi := geom as MeshInstance3D
+                mi.set_surface_override_material(sidx, mat)
+                if mi.get_surface_override_material(sidx) != mat:
+                    return _err("verify falló: surface_override_material no coincide")
+            else:
+                geom.material_override = mat
+                if geom.material_override != mat:
+                    return _err("verify falló: material_override no coincide")
+            return _ok({
+                "nodo": str(geom.get_path()),
+                "material_class": mat.get_class(),
+            })
+        var applied_count := _apply_material_to_tree(target_node, mat, has_sidx, sidx)
+        if applied_count > 0:
+            return _ok({
+                "nodo": str(target_node.get_path()),
+                "material_class": mat.get_class(),
+                "applied_count": applied_count,
+            })
+        return _err("El nodo %s (%s) no es GeometryInstance3D ni contiene mallas hijas" % [node_path, target_node.get_class()])
 
-    return _ok({
-        "nodo": str(geom.get_path()),
-        "material_class": mat.get_class(),
-    })
+    var target_res := bridge.call("_resolver_recurso_o_cache", node_path) as Resource
+    if target_res is PrimitiveMesh:
+        var pm := target_res as PrimitiveMesh
+        pm.material = mat
+        if pm.material != mat:
+            return _err("verify falló: PrimitiveMesh.material no coincide")
+        return _ok({
+            "recurso": node_path,
+            "material_class": mat.get_class(),
+        })
+    if target_res is Mesh:
+        var m := target_res as Mesh
+        if m.get_surface_count() > sidx and sidx >= 0:
+            m.surface_set_material(sidx, mat)
+            if m.surface_get_material(sidx) != mat:
+                return _err("verify falló: Mesh surface material no coincide")
+            return _ok({
+                "recurso": node_path,
+                "surface_idx": sidx,
+                "material_class": mat.get_class(),
+            })
+
+    return _err("El nodo GeometryInstance3D no existe: %s" % node_path)
 
 
 static func _t_environment_setup(bridge: Node, args: Dictionary) -> Dictionary:
