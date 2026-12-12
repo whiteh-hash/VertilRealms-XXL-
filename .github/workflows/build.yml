@@ -15,7 +15,6 @@ concurrency:
 
 env:
   GODOT_VERSION: "4.8-stable"
-  GODOT_DIR: "${{ runner.temp }}/godot-ci"
 
 jobs:
   build:
@@ -50,6 +49,8 @@ jobs:
           key: godot-build-${{ env.GODOT_VERSION }}-${{ runner.os }}
 
       - name: Instalar editor Godot y plantilla Android
+        env:
+          GODOT_DIR: ${{ runner.temp }}/godot-ci
         shell: bash
         run: |
           set -euo pipefail
@@ -107,12 +108,16 @@ jobs:
           touch runtime-godot/android/build/.gdignore
 
       - name: Importar runtime Godot antes de exportar AAR
+        env:
+          GODOT_DIR: ${{ runner.temp }}/godot-ci
         shell: bash
         run: |
           set -euo pipefail
           timeout 90s "$GODOT_DIR/godot_editor" --headless --path runtime-godot --import
 
       - name: Exportar runtime Godot como AAR (export_format=2)
+        env:
+          GODOT_DIR: ${{ runner.temp }}/godot-ci
         shell: bash
         run: |
           set -euo pipefail
