@@ -223,6 +223,24 @@ func _test_entorno_y_luces() -> void:
     _check("light_setup_shadows crea OmniLight3D con rango y posición",
         r_omni.get("ok", false) and omni != null and is_equal_approx(omni.omni_range, 12.0))
 
+    var r_ping := _call("ping", { "mensaje": "audit" })
+    var capas: Array = r_ping.get("evidencia", {}).get("capas_activas", [])
+    _check("ping confirma submódulos precargados y capas activas Fase 2/3",
+        bool(r_ping.get("ok", false))
+        and bool(r_ping.get("evidencia", {}).get("submodulos_precargados", false))
+        and capas.has("fase2_visual") and capas.has("fase3_world"))
+
+    var sun_path := "/root/Fase2EnvHost/SunLight"
+    var r_alias_e := _call("node_set_property", { "ruta": sun_path, "propiedad": "energy", "valor": 1.85 })
+    var r_alias_s := _call("node_set_property", { "ruta": sun_path, "propiedad": "shadows_enabled", "valor": true })
+    var r_alias_m := _call("node_set_property", { "ruta": sun_path, "propiedad": "shadow_mode", "valor": "parallel_4_splits" })
+    var r_alias_d := _call("node_set_property", { "ruta": sun_path, "propiedad": "shadow_max_distance", "valor": 140.0 })
+    _check("node_set_property resuelve alias energy, shadows_enabled, shadow_mode y shadow_max_distance en DirectionalLight3D",
+        bool(r_alias_e.get("ok", false)) and is_equal_approx(sun.light_energy, 1.85)
+        and bool(r_alias_s.get("ok", false)) and sun.shadow_enabled
+        and bool(r_alias_m.get("ok", false)) and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+        and bool(r_alias_d.get("ok", false)) and is_equal_approx(sun.directional_shadow_max_distance, 140.0))
+
     host.free()
 
 

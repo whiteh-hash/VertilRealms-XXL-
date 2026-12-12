@@ -94,6 +94,10 @@ jobs:
           printf "%s\n" "$TPL_VER" > runtime-godot/android/.build_version
           touch runtime-godot/android/build/.gdignore
 
+      - name: Importar runtime Godot antes de exportar AAR
+        run: |
+          "$GODOT_DIR/godot_editor" --headless --path runtime-godot --import
+
       - name: Exportar runtime Godot como AAR (export_format=2)
         run: |
           mkdir -p app/godot-project

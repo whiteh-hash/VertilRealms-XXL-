@@ -4,6 +4,10 @@ extends RefCounted
 ## chunk_stream_configure, biome_define, procedural_seed_set, multimesh_populate,
 ## occluder_generate, impostor_assign, pool_configure, entity_density_define.
 
+const _WorldStreaming = preload("res://addons/unbound/modules/world_streaming.gd")
+const _WorldOptimization = preload("res://addons/unbound/modules/world_optimization.gd")
+const _NodePool = preload("res://addons/unbound/modules/node_pool.gd")
+
 const WORLD_TOOLS := [
 	"chunk_stream_configure",
 	"biome_define",
@@ -108,8 +112,8 @@ static func _parse_vec2(bridge: Node, val: Variant, fallback: Vector2 = Vector2(
 static func _resolve_or_create_streamer(bridge: Node, args: Dictionary, create_if_missing: bool) -> Dictionary:
 	var streamer_path := String(args.get("streamer", "")).strip_edges()
 	if streamer_path != "":
-		var exact := bridge.get_tree().root.get_node_or_null(NodePath(streamer_path)) as UnboundWorldStreaming
-		if exact == null:
+		var exact := bridge.get_tree().root.get_node_or_null(NodePath(streamer_path))
+		if exact == null or not exact.has_method("configure_streaming"):
 			return { "ok": false, "error": "El nodo UnboundWorldStreaming no existe: %s" % streamer_path }
 		return { "ok": true, "node": exact }
 
@@ -122,13 +126,13 @@ static func _resolve_or_create_streamer(bridge: Node, args: Dictionary, create_i
 	if name_str == "":
 		name_str = "WorldStreaming"
 
-	var existing := parent.get_node_or_null(NodePath(name_str)) as UnboundWorldStreaming
-	if existing != null:
+	var existing := parent.get_node_or_null(NodePath(name_str))
+	if existing != null and existing.has_method("configure_streaming"):
 		return { "ok": true, "node": existing }
 	if not create_if_missing:
 		return { "ok": false, "error": "No se encontró UnboundWorldStreaming '%s' en %s" % [name_str, parent_path] }
 
-	var ws := UnboundWorldStreaming.new()
+	var ws: Node = _WorldStreaming.new()
 	ws.name = name_str
 	parent.add_child(ws)
 	return { "ok": true, "node": ws }
@@ -138,7 +142,7 @@ static func _t_chunk_stream_configure(bridge: Node, args: Dictionary) -> Diction
 	var resolved := _resolve_or_create_streamer(bridge, args, true)
 	if not bool(resolved.get("ok", false)):
 		return _err(String(resolved.get("error", "Error resolviendo streamer")))
-	var ws := resolved["node"] as UnboundWorldStreaming
+	var ws: Node = resolved["node"]
 	var cfg := args.duplicate(true)
 	if cfg.has("focus_position"):
 		cfg["focus_position"] = _parse_vec3(bridge, cfg["focus_position"])
@@ -154,7 +158,7 @@ static func _t_biome_define(bridge: Node, args: Dictionary) -> Dictionary:
 	var resolved := _resolve_or_create_streamer(bridge, args, true)
 	if not bool(resolved.get("ok", false)):
 		return _err(String(resolved.get("error", "Error resolviendo streamer")))
-	var ws := resolved["node"] as UnboundWorldStreaming
+	var ws: Node = resolved["node"]
 	var cfg := args.duplicate(true)
 	if cfg.has("ground_color"):
 		cfg["ground_color"] = _parse_color(bridge, cfg["ground_color"], Color(0.24, 0.48, 0.28, 1.0))
@@ -171,7 +175,7 @@ static func _t_procedural_seed_set(bridge: Node, args: Dictionary) -> Dictionary
 	var resolved := _resolve_or_create_streamer(bridge, args, true)
 	if not bool(resolved.get("ok", false)):
 		return _err(String(resolved.get("error", "Error resolviendo streamer")))
-	var ws := resolved["node"] as UnboundWorldStreaming
+	var ws: Node = resolved["node"]
 	if not args.has("seed"):
 		return _err("Falta parámetro 'seed'")
 	var ev := ws.set_seed(
@@ -188,7 +192,7 @@ static func _t_entity_density_define(bridge: Node, args: Dictionary) -> Dictiona
 	var resolved := _resolve_or_create_streamer(bridge, args, true)
 	if not bool(resolved.get("ok", false)):
 		return _err(String(resolved.get("error", "Error resolviendo streamer")))
-	var ws := resolved["node"] as UnboundWorldStreaming
+	var ws: Node = resolved["node"]
 	var category := String(args.get("category", ""))
 	var res := ws.define_entity_density(category, args)
 	if not bool(res.get("ok", false)):
@@ -213,10 +217,10 @@ static func _t_entity_density_define(bridge: Node, args: Dictionary) -> Dictiona
 
 
 static func _find_streamer_under(node: Node) -> Node:
-	if node is UnboundWorldStreaming:
+	if node.has_method("sample_height"):
 		return node
 	for c in node.get_children():
-		if c is UnboundWorldStreaming:
+		if c.has_method("sample_height"):
 			return c
 	return null
 
@@ -256,7 +260,7 @@ static func _t_multimesh_populate(bridge: Node, args: Dictionary) -> Dictionary:
 		albedo_override = _parse_color(bridge, args.get("albedo_color", args.get("color", null)))
 
 	var area := _parse_vec2(bridge, args.get("area_size", null), Vector2(32.0, 32.0))
-	var res := UnboundWorldOptimization.populate_multimesh(parent, name_str, args, area, mesh_res, streamer_node, albedo_override)
+	var res := _WorldOptimization.populate_multimesh(parent, name_str, args, area, mesh_res, streamer_node, albedo_override)
 	if not bool(res.get("ok", false)):
 		return _err(String(res.get("error", "Error poblando MultiMesh")), res)
 	return _ok(res)
@@ -281,7 +285,7 @@ static func _t_occluder_generate(bridge: Node, args: Dictionary) -> Dictionary:
 	var size_vec := _parse_vec3(bridge, args.get("size", null), Vector3(6.0, 4.0, 2.0))
 	var pos_vec := _parse_vec3(bridge, args.get("position", null), Vector3.ZERO)
 	var kind := String(args.get("kind", "box"))
-	var res := UnboundWorldOptimization.generate_occluder(parent, name_str, kind, size_vec, pos_vec, source_mesh)
+	var res := _WorldOptimization.generate_occluder(parent, name_str, kind, size_vec, pos_vec, source_mesh)
 	if not bool(res.get("ok", false)):
 		return _err(String(res.get("error", "Error generando OccluderInstance3D")), res)
 	return _ok(res)
@@ -293,7 +297,7 @@ static func _t_impostor_assign(bridge: Node, args: Dictionary) -> Dictionary:
 	if target == null:
 		return _err("El nodo destino Node3D no existe: %s" % target_path)
 	var col := _parse_color(bridge, args.get("color", null), Color(0.25, 0.55, 0.35, 1.0))
-	var res := UnboundWorldOptimization.assign_impostor(target, args, col)
+	var res := _WorldOptimization.assign_impostor(target, args, col)
 	if not bool(res.get("ok", false)):
 		return _err(String(res.get("error", "Error asignando impostor")), res)
 	return _ok(res)
@@ -308,13 +312,13 @@ static func _t_pool_configure(bridge: Node, args: Dictionary) -> Dictionary:
 	if name_str == "":
 		name_str = "NodePool"
 
-	var pool := parent.get_node_or_null(NodePath(name_str)) as UnboundNodePool
-	if pool == null:
-		pool = UnboundNodePool.new()
+	var pool := parent.get_node_or_null(NodePath(name_str))
+	if pool == null or not pool.has_method("configure"):
+		pool = _NodePool.new()
 		pool.name = name_str
 		parent.add_child(pool)
 
-	var res := pool.configure(args)
+	var res: Dictionary = pool.configure(args)
 	if not bool(res.get("ok", false)):
 		return _err(String(res.get("error", "Error configurando pool")), res)
 	return _ok(res)

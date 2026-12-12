@@ -3,6 +3,8 @@ extends RefCounted
 ## Sistema Universal de Clasificación, Inspección, Importación, Previsualización
 ## y Exportación para Godot 4.8 (Categorías A–G).
 
+const _SpatialAudioFx = preload("res://addons/unbound/modules/spatial_audio_fx.gd")
+
 const UNIVERSAL_TOOLS := [
     "asset_classify_and_inspect",
     "asset_import_universal",
@@ -63,7 +65,93 @@ static func _err(msg: String, evidencia: Variant = null) -> Dictionary:
 
 
 static func _resolver_lectura(bridge: Node, ruta: String) -> String:
-    return GodotBridgeAssets._resolver_ruta_lectura(bridge, ruta)
+    var clean := String(ruta).strip_edges()
+    if clean == "":
+        return ""
+    if FileAccess.file_exists(clean) or ResourceLoader.exists(clean):
+        return clean
+    if clean.begins_with("res://"):
+        var mirror := "user://unbound" + clean.substr(5)
+        if FileAccess.file_exists(mirror) or ResourceLoader.exists(mirror):
+            return mirror
+        var phys := String(bridge.call("_ruta_escritura", clean))
+        if FileAccess.file_exists(phys) or ResourceLoader.exists(phys):
+            return phys
+    return ""
+
+
+static func _load_image_from_path(ruta_resuelta: String, max_size: int = 1024) -> Dictionary:
+    if ruta_resuelta == "":
+        return { "ok": false, "error": "Ruta de imagen vacía o inexistente" }
+    var img := Image.new()
+    var err := img.load(ruta_resuelta)
+    if err != OK:
+        var tex_res := load(ruta_resuelta) as Texture2D
+        if tex_res == null:
+            return { "ok": false, "error": "No se pudo cargar imagen: %s (%s)" % [ruta_resuelta, error_string(err)] }
+        img = tex_res.get_image()
+    if img == null or img.is_empty():
+        return { "ok": false, "error": "Imagen vacía: %s" % ruta_resuelta }
+    var orig_w := img.get_width()
+    var orig_h := img.get_height()
+    var resized := false
+    if max_size > 0 and (orig_w > max_size or orig_h > max_size):
+        var scale := float(max_size) / float(maxi(orig_w, orig_h))
+        var nw := maxi(1, int(round(orig_w * scale)))
+        var nh := maxi(1, int(round(orig_h * scale)))
+        img.resize(nw, nh, Image.INTERPOLATE_BILINEAR)
+        resized = true
+    var tex := ImageTexture.create_from_image(img)
+    return {
+        "ok": true,
+        "texture": tex,
+        "width": img.get_width(),
+        "height": img.get_height(),
+        "original_width": orig_w,
+        "original_height": orig_h,
+        "resized": resized,
+    }
+
+
+static func _collect_mesh_stats(root_node: Node) -> Dictionary:
+    var total_verts := 0
+    var total_tris := 0
+    var mesh_count := 0
+    var missing_materials := 0
+    var stack: Array[Node] = [root_node]
+    while not stack.is_empty():
+        var cur: Node = stack.pop_back()
+        if cur is MeshInstance3D:
+            var mi := cur as MeshInstance3D
+            var mesh := mi.mesh
+            if mesh != null:
+                mesh_count += 1
+                var has_override := mi.material_override != null
+                for s_idx in range(mesh.get_surface_count()):
+                    var arrays := mesh.surface_get_arrays(s_idx)
+                    if arrays.size() > Mesh.ARRAY_VERTEX:
+                        var verts = arrays[Mesh.ARRAY_VERTEX]
+                        if verts is PackedVector3Array:
+                            total_verts += verts.size()
+                    if arrays.size() > Mesh.ARRAY_INDEX:
+                        var idxs = arrays[Mesh.ARRAY_INDEX]
+                        if idxs is PackedInt32Array and idxs.size() > 0:
+                            total_tris += int(idxs.size() / 3)
+                        elif arrays.size() > Mesh.ARRAY_VERTEX and arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array:
+                            total_tris += int((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3)
+                    var mat := mi.get_surface_override_material(s_idx)
+                    if mat == null:
+                        mat = mesh.surface_get_material(s_idx)
+                    if not has_override and mat == null:
+                        missing_materials += 1
+        for child in cur.get_children():
+            stack.append(child)
+    return {
+        "meshes": mesh_count,
+        "vertices": total_verts,
+        "triangles": total_tris,
+        "missing_materials": missing_materials,
+    }
 
 
 static func _ensure_sandbox(bridge: Node, padre_path: String) -> Node:
@@ -170,7 +258,7 @@ static func compute_global_aabb(root_node: Node) -> Dictionary:
 
 
 static func inspect_subtree_universal(root_node: Node) -> Dictionary:
-    var mesh_stats := GodotBridgeAssets._collect_mesh_stats(root_node)
+    var mesh_stats := _collect_mesh_stats(root_node)
     var aabb := compute_node_aabb(root_node)
     var skeletons := 0
     var total_bones := 0
@@ -432,7 +520,7 @@ static func _parse_mtl_file(mtl_path: String, base_dir: String, out_mats: Dictio
             "map_Kd":
                 if cur_mat != null and parts.size() >= 2:
                     var tex_path := base_dir.path_join(parts[1])
-                    var img_res := GodotBridgeAssets._load_image_from_path(tex_path, 1024)
+                    var img_res := _load_image_from_path(tex_path, 1024)
                     if bool(img_res.get("ok", false)):
                         cur_mat.albedo_texture = img_res["texture"]
 
@@ -517,7 +605,7 @@ static func _t_classify_and_inspect(bridge: Node, args: Dictionary) -> Dictionar
             sinfo["import_supported"] = true
             return _ok(sinfo, false)
         "png", "jpg", "jpeg", "webp", "hdr", "exr":
-            var img_res := GodotBridgeAssets._load_image_from_path(resuelta, 0)
+            var img_res := _load_image_from_path(resuelta, 0)
             if not bool(img_res.get("ok", false)):
                 return _err(String(img_res.get("error", "Imagen inválida")))
             return _ok({
@@ -530,7 +618,7 @@ static func _t_classify_and_inspect(bridge: Node, args: Dictionary) -> Dictionar
                 },
             }, false)
         "wav", "ogg", "mp3":
-            var a_res := UnboundSpatialAudioFx.load_audio_stream_runtime(resuelta)
+            var a_res := _SpatialAudioFx.load_audio_stream_runtime(resuelta)
             if not bool(a_res.get("ok", false)):
                 return _err(String(a_res.get("error", "Audio inválido")))
             return _ok({
@@ -865,7 +953,10 @@ static func _t_preview_material_or_shader(bridge: Node, args: Dictionary) -> Dic
         return _err("Nodo destino inexistente: %s" % target_path2)
     var pbr_args := args.duplicate()
     pbr_args["nodo"] = str(target2.get_path())
-    return GodotBridgeAssets._t_asset_apply_pbr_maps(bridge, pbr_args)
+    var assets_cls := load("res://addons/unbound/bridge/godot_bridge_assets.gd")
+    if assets_cls == null:
+        return _err("No se pudo cargar godot_bridge_assets.gd")
+    return assets_cls._t_asset_apply_pbr_maps(bridge, pbr_args)
 
 
 static func _ensure_demo_sphere(padre: Node, name_str: String) -> MeshInstance3D:
@@ -915,9 +1006,9 @@ static func _t_import_audio(bridge: Node, args: Dictionary) -> Dictionary:
 
     var core := bridge.get_tree().root.get_node_or_null(NodePath("UnboundCore"))
     if core != null:
-        var audio := core.get("audio") as UnboundAudioService
-        if audio != null:
-            audio.ensure_default_buses()
+        var audio: Variant = core.get("audio")
+        if audio != null and audio.has_method("ensure_default_buses"):
+            audio.call("ensure_default_buses")
 
     var nombre := String(args.get("nombre", "AudioAsset")).strip_edges()
     var dim := String(args.get("dimension", "global")).strip_edges().to_lower()
@@ -927,7 +1018,7 @@ static func _t_import_audio(bridge: Node, args: Dictionary) -> Dictionary:
         "autoplay_now": bool(args.get("autoplay_now", false)),
         "volume_db": float(args.get("volume_db", 0.0)),
     }
-    var res := UnboundSpatialAudioFx.create_or_update_spatial(padre, nombre, dim, cfg, null)
+    var res := _SpatialAudioFx.create_or_update_spatial(padre, nombre, dim, cfg, null)
     if not bool(res.get("ok", false)):
         return _err(String(res.get("error", "Error importando audio")))
     return _ok(res, true)

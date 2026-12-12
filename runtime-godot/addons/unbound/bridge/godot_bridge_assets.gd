@@ -3,6 +3,8 @@ extends RefCounted
 ## Fase 5 Bloque B — Herramientas de importación glTF/PBR/HDRI, presupuesto móvil
 ## y registro de licencias CC0/CC-BY (plan.md §10, PUENTE.md §4).
 
+const _Universal = preload("res://addons/unbound/bridge/godot_bridge_universal.gd")
+
 const ASSET_TOOLS := [
     "asset_import_gltf",
     "asset_apply_pbr_maps",
@@ -166,7 +168,7 @@ static func _t_asset_import_gltf(bridge: Node, args: Dictionary) -> Dictionary:
         return _err("Falta 'ruta' del modelo .glb/.gltf/.obj/.tscn")
     var ext := ruta.get_extension().to_lower()
     if ext == "obj" or ext == "fbx":
-        return GodotBridgeUniversal._t_import_universal(bridge, args)
+        return _Universal._t_import_universal(bridge, args)
     var resuelta := _resolver_ruta_lectura(bridge, ruta)
     if resuelta == "":
         return _err("El archivo de asset no existe: %s" % ruta)
@@ -207,7 +209,7 @@ static func _t_asset_import_gltf(bridge: Node, args: Dictionary) -> Dictionary:
     if nombre != "":
         instancia.name = nombre
 
-    var stats := GodotBridgeUniversal.inspect_subtree_universal(instancia)
+    var stats := _Universal.inspect_subtree_universal(instancia)
     var budget := int(args.get("budget_triangles", DEFAULT_TRIANGLE_BUDGET))
     if budget > 0 and int(stats.get("triangles", 0)) > budget:
         instancia.free()
@@ -229,7 +231,7 @@ static func _t_asset_import_gltf(bridge: Node, args: Dictionary) -> Dictionary:
             if pos_v is Vector3:
                 n3.position = pos_v
         elif role != "terrain":
-            var dims := GodotBridgeUniversal.compute_node_aabb(n3)
+            var dims := _Universal.compute_node_aabb(n3)
             if bool(dims.get("has_bounds", false)):
                 n3.position.y -= float(dims.get("min_y", 0.0))
 
@@ -237,7 +239,7 @@ static func _t_asset_import_gltf(bridge: Node, args: Dictionary) -> Dictionary:
     if not instancia.is_inside_tree():
         return _err("verify falló: el asset no quedó en el árbol")
 
-    var global_aabb := GodotBridgeUniversal.compute_global_aabb(instancia)
+    var global_aabb := _Universal.compute_global_aabb(instancia)
     return _ok({
         "nodo": str(instancia.get_path()),
         "ruta": ruta,

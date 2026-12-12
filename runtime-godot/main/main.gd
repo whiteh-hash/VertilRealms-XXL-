@@ -578,15 +578,34 @@ func _aplicar_paneo(rel: Vector2) -> void:
 
 ## ---------------------------------------- Hooks desde GodotBridge / Studio
 
-func _tiene_world_streaming(nodo: Node) -> bool:
+func _encontrar_world_streaming(nodo: Node) -> Node:
 	if nodo == null:
-		return false
-	if nodo is UnboundWorldStreaming:
-		return true
+		return null
+	if (nodo is UnboundWorldStreaming) or (nodo.has_method("configure_streaming") and nodo.has_method("sample_height")):
+		return nodo
 	for c in nodo.get_children():
-		if _tiene_world_streaming(c):
-			return true
-	return false
+		var found := _encontrar_world_streaming(c)
+		if found != null:
+			return found
+	return null
+
+
+func _tiene_world_streaming(nodo: Node) -> bool:
+	return _encontrar_world_streaming(nodo) != null
+
+
+func _aplicar_panorama_world_streaming(ws: Node, force_snap: bool) -> void:
+	var ground_h := 0.0
+	if ws != null and ws.has_method("sample_height"):
+		ground_h = float(ws.call("sample_height", 0.0, 0.0))
+	_desired_target = Vector3(0.0, ground_h + 2.4, 0.0)
+	_desired_yaw = DEFAULT_YAW
+	_desired_pitch = -0.24
+	_desired_distance = 28.0
+	_min_orbit_distance = 1.5
+	_max_orbit_distance = 600.0
+	if force_snap:
+		_actualizar_transform_camara(1.0)
 
 
 func notificar_mutacion_puente(herramienta: String, args: Dictionary, evidencia: Variant = null) -> void:
@@ -615,13 +634,9 @@ func notificar_mutacion_puente(herramienta: String, args: Dictionary, evidencia:
 		if target_hint == "" and args.has("ruta") and herramienta == "node_set_property":
 			target_hint = _active_subject_path
 		var obj_root := _resolver_objetivo_encuadre(target_hint)
-		if obj_root != null and _tiene_world_streaming(obj_root) and (target_hint == "" or target_hint == "/root/VertilSandbox"):
-			_desired_target = Vector3(0.0, 2.2, 0.0)
-			_desired_yaw = DEFAULT_YAW
-			_desired_pitch = -0.24
-			_desired_distance = 28.0
-			_min_orbit_distance = 1.5
-			_max_orbit_distance = 600.0
+		var ws := _encontrar_world_streaming(obj_root)
+		if ws != null and (target_hint == "" or target_hint == "/root/VertilSandbox"):
+			_aplicar_panorama_world_streaming(ws, false)
 			return
 		enfocar_ruta_o_sandbox(target_hint, false)
 
@@ -796,6 +811,14 @@ func enfocar_ruta_o_sandbox(ruta: String, force_snap: bool = true) -> Dictionary
 		if force_snap:
 			_actualizar_transform_camara(1.0)
 		return _estado_camara_dict("focus", false, { "framed": "origin" })
+
+	var ws := _encontrar_world_streaming(target_root)
+	if ws != null and (ruta == "" or target_root.name == "VertilSandbox"):
+		_aplicar_panorama_world_streaming(ws, force_snap)
+		return _estado_camara_dict("focus", false, {
+			"framed": str(target_root.get_path()),
+			"world_streaming_panorama": true,
+		})
 
 	var metric := _calcular_encuadre_nodo(target_root)
 	_desired_target = metric["center"] as Vector3

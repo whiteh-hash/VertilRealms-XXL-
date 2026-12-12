@@ -109,10 +109,13 @@ func _test_streaming_y_biomas() -> void:
 		"focus_position": { "$type": "Vector3", "x": 0.0, "y": 0.0, "z": 0.0 },
 	})
 	var ws := host.get_node("Streamer") as UnboundWorldStreaming
-	var center_chunk := ws.get_node_or_null("Chunk_0_0") as MeshInstance3D
-	var has_3d_relief := center_chunk != null and center_chunk.mesh != null and center_chunk.mesh.get_aabb().size.y > 0.05
-	_check("chunk_stream_configure crea grilla 3x3 con relieve 3D real alrededor del foco",
-		bool(r_cfg.get("ok", false)) and ws.get_loaded_coord_strings().size() == 9 and has_3d_relief)
+	var center_chunk := ws.get_node_or_null("Chunk_0_0") as Node3D
+	var ground_node := center_chunk.get_node_or_null("Ground") as MeshInstance3D if center_chunk != null else null
+	var has_3d_relief := ground_node != null and ground_node.mesh != null and ground_node.mesh.get_aabb().size.y > 0.05
+	var n_origin := ws.sample_normal(0.0, 0.0)
+	_check("chunk_stream_configure crea grilla 3x3 con relieve 3D, normales continuas y ShaderMaterial",
+		bool(r_cfg.get("ok", false)) and ws.get_loaded_coord_strings().size() == 9 and has_3d_relief
+		and ground_node.material_override is ShaderMaterial and n_origin.y > 0.1 and n_origin.is_normalized())
 
 	# Desplazar foco lejos para confirmar carga de nuevos chunks y descarga de los lejanos
 	var step_move := ws.update_focus(Vector3(72.0, 0.0, 0.0), true)
@@ -150,11 +153,38 @@ func _test_multimesh_occluder_impostor() -> void:
 		"area_size": { "$type": "Vector2", "x": 20.0, "y": 20.0 },
 	})
 	var gmmi := host.get_node_or_null("GrassBatch") as MultiMeshInstance3D
-	_check("multimesh_populate puebla MultiMeshInstance3D con árboles y pasto orgánicos",
+	var r_pine := _call("multimesh_populate", {
+		"padre": "/root/Fase3OptHost",
+		"nombre": "PineBatch",
+		"shape": "pine",
+		"count": 12,
+		"seed": 9003,
+	})
+	var r_bush := _call("multimesh_populate", {
+		"padre": "/root/Fase3OptHost",
+		"nombre": "BushBatch",
+		"shape": "bush",
+		"count": 14,
+		"seed": 9004,
+	})
+	var r_rock := _call("multimesh_populate", {
+		"padre": "/root/Fase3OptHost",
+		"nombre": "RockBatch",
+		"shape": "rock",
+		"count": 10,
+		"seed": 9005,
+	})
+	var pmmi := host.get_node_or_null("PineBatch") as MultiMeshInstance3D
+	var bmmi := host.get_node_or_null("BushBatch") as MultiMeshInstance3D
+	var rmmi := host.get_node_or_null("RockBatch") as MultiMeshInstance3D
+	_check("multimesh_populate puebla árboles, pinos, arbustos, rocas y pasto con ShaderMaterials",
 		bool(r_mm.get("ok", false)) and mmi != null and mmi.multimesh != null
-		and mmi.multimesh.instance_count == 40
+		and mmi.multimesh.instance_count == 40 and mmi.material_override is ShaderMaterial
 		and bool(r_grass.get("ok", false)) and gmmi != null and gmmi.multimesh != null
-		and gmmi.multimesh.instance_count == 24)
+		and gmmi.multimesh.instance_count == 24 and gmmi.material_override is ShaderMaterial
+		and bool(r_pine.get("ok", false)) and pmmi != null and pmmi.material_override is ShaderMaterial
+		and bool(r_bush.get("ok", false)) and bmmi != null and bmmi.material_override is ShaderMaterial
+		and bool(r_rock.get("ok", false)) and rmmi != null and rmmi.material_override is ShaderMaterial)
 
 	var wall := MeshInstance3D.new()
 	wall.name = "CastleWall"

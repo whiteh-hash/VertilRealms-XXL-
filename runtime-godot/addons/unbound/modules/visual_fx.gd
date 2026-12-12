@@ -64,6 +64,7 @@ static func setup_environment(parent: Node, name_str: String, cfg: Dictionary, t
 
     var env := we.environment if we.environment != null else Environment.new()
     var bg_mode := String(cfg.get("background_mode", "sky")).to_lower()
+    var resolved_horizon := Color(0.604, 0.773, 0.894, 1.0)
     match bg_mode:
         "color":
             env.background_mode = Environment.BG_COLOR
@@ -75,17 +76,33 @@ static func setup_environment(parent: Node, name_str: String, cfg: Dictionary, t
             env.background_mode = Environment.BG_SKY
             var sky := Sky.new()
             var sky_mat := ProceduralSkyMaterial.new()
-            if top_col is Color:
-                sky_mat.sky_top_color = top_col
-            if horizon_col is Color:
-                sky_mat.sky_horizon_color = horizon_col
+            sky_mat.sky_top_color = top_col if top_col is Color else Color(0.145, 0.388, 0.659, 1.0)
+            resolved_horizon = horizon_col if horizon_col is Color else Color(0.604, 0.773, 0.894, 1.0)
+            sky_mat.sky_horizon_color = resolved_horizon
+            sky_mat.sky_curve = clampf(float(cfg.get("sky_curve", 0.18)), 0.01, 2.0)
+            sky_mat.sky_energy_multiplier = clampf(float(cfg.get("sky_energy", 1.05)), 0.1, 4.0)
+            sky_mat.ground_bottom_color = Color(0.114, 0.161, 0.110, 1.0)
+            sky_mat.ground_horizon_color = resolved_horizon.darkened(0.28) if horizon_col is Color else Color(0.373, 0.471, 0.384, 1.0)
+            sky_mat.ground_curve = 0.06
+            sky_mat.sun_angle_max = 28.0
+            sky_mat.sun_curve = 0.12
             sky.sky_material = sky_mat
             env.sky = sky
 
-    env.ambient_light_energy = clampf(float(cfg.get("ambient_energy", 0.6)), 0.0, 4.0)
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if env.background_mode == Environment.BG_SKY else Environment.AMBIENT_SOURCE_BG
+    env.ambient_light_sky_contribution = clampf(float(cfg.get("ambient_sky_contribution", 0.75)), 0.0, 1.0)
+    env.ambient_light_energy = clampf(float(cfg.get("ambient_energy", 0.58)), 0.0, 4.0)
+    env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if env.background_mode == Environment.BG_SKY else Environment.REFLECTION_SOURCE_BG
     env.fog_enabled = bool(cfg.get("fog_enabled", false))
-    env.fog_density = clampf(float(cfg.get("fog_density", 0.01)), 0.0, 1.0)
+    env.fog_density = clampf(float(cfg.get("fog_density", 0.0045)), 0.0, 1.0)
+    env.fog_light_color = resolved_horizon.lerp(Color(0.76, 0.86, 0.94, 1.0), 0.35)
+    env.fog_light_energy = 0.92
+    env.fog_sun_scatter = 0.25
+    env.fog_sky_affect = 0.32
     env.glow_enabled = bool(cfg.get("glow_enabled", false))
+    env.glow_intensity = clampf(float(cfg.get("glow_intensity", 0.28)), 0.0, 4.0)
+    env.glow_bloom = 0.08
+    env.glow_hdr_threshold = 1.05
     var tm := String(cfg.get("tonemap_mode", "aces")).to_lower()
     match tm:
         "linear":
@@ -96,6 +113,7 @@ static func setup_environment(parent: Node, name_str: String, cfg: Dictionary, t
             env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
         _:
             env.tonemap_mode = Environment.TONE_MAPPER_ACES
+    env.tonemap_exposure = clampf(float(cfg.get("exposure", 1.05)), 0.2, 4.0)
     we.environment = env
     return we
 
@@ -116,9 +134,18 @@ static func setup_light(parent: Node, name_str: String, tipo: String, cfg: Dicti
 
     if light_color is Color:
         light.light_color = light_color
-    light.light_energy = maxf(0.0, float(cfg.get("energy", 1.2)))
+    elif light is DirectionalLight3D:
+        light.light_color = Color(1.0, 0.95, 0.86, 1.0)
+    light.light_energy = maxf(0.0, float(cfg.get("energy", 1.25)))
     light.shadow_enabled = bool(cfg.get("shadows", true))
-    light.shadow_bias = clampf(float(cfg.get("shadow_bias", 0.05)), 0.0, 2.0)
+    light.shadow_bias = clampf(float(cfg.get("shadow_bias", 0.035)), 0.0, 2.0)
+    light.shadow_normal_bias = clampf(float(cfg.get("shadow_normal_bias", 1.4)), 0.0, 10.0)
+    light.shadow_blur = clampf(float(cfg.get("shadow_blur", 1.35)), 0.0, 8.0)
+    if light is DirectionalLight3D:
+        var dir := light as DirectionalLight3D
+        dir.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+        dir.directional_shadow_blend_splits = true
+        dir.directional_shadow_max_distance = clampf(float(cfg.get("shadow_max_distance", 160.0)), 20.0, 1000.0)
     if rot_deg is Vector3:
         light.rotation_degrees = rot_deg
     if pos is Vector3:

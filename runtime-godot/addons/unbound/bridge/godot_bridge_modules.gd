@@ -3,6 +3,12 @@ extends RefCounted
 ## Capa 1 (§3.2) — Compuestos de Bloques Opt-In sobre addons/unbound/modules/.
 ## Ninguno es obligatorio; se adjuntan solo cuando el diseño del juego los solicita.
 
+const _TouchControls = preload("res://addons/unbound/modules/touch_controls.gd")
+const _CameraRig = preload("res://addons/unbound/modules/camera_rig.gd")
+const _StatBag = preload("res://addons/unbound/modules/stat_bag.gd")
+const _UiTemplates = preload("res://addons/unbound/modules/ui_templates.gd")
+const _PointerSelector = preload("res://addons/unbound/modules/pointer_selector.gd")
+
 const MODULE_TOOLS := [
     "touch_controls_attach",
     "camera_rig_attach",
@@ -75,7 +81,7 @@ static func _t_touch_controls_attach(bridge: Node, args: Dictionary) -> Dictiona
     if node_name == "":
         node_name = "TouchControls"
 
-    var tc := UnboundTouchControls.new()
+    var tc: CanvasLayer = _TouchControls.new()
     tc.name = node_name
     parent.add_child(tc)
     var cfg: Dictionary = args.get("config", args) if args.get("config", args) is Dictionary else args
@@ -109,7 +115,7 @@ static func _t_camera_rig_attach(bridge: Node, args: Dictionary) -> Dictionary:
     if node_name == "":
         node_name = "CameraRig"
 
-    var rig := UnboundCameraRig.new()
+    var rig: Node = _CameraRig.new()
     rig.name = node_name
     parent.add_child(rig)
 
@@ -148,7 +154,7 @@ static func _t_stat_bag_attach(bridge: Node, args: Dictionary) -> Dictionary:
     if node_name == "":
         node_name = "StatBag"
 
-    var bag := UnboundStatBag.new()
+    var bag: Node = _StatBag.new()
     bag.name = node_name
     bag.event_scope = String(args.get("event_scope", ""))
     parent.add_child(bag)
@@ -185,7 +191,7 @@ static func _t_stat_bag_attach(bridge: Node, args: Dictionary) -> Dictionary:
 static func _t_ui_template_build(bridge: Node, core: Node, args: Dictionary) -> Dictionary:
     var template_id := String(args.get("template", "menu")).strip_edges()
     var cfg: Dictionary = args.get("config", {}) if args.get("config", {}) is Dictionary else {}
-    var built := UnboundUiTemplates.build_template(template_id, cfg, core)
+    var built := _UiTemplates.build_template(template_id, cfg, core)
     if not bool(built.get("ok", false)):
         return _err(String(built.get("error", "Error generando plantilla UI")), built)
 
@@ -241,7 +247,7 @@ static func _t_pointer_selector_attach(bridge: Node, args: Dictionary) -> Dictio
     if node_name == "":
         node_name = "PointerSelector"
 
-    var sel := UnboundPointerSelector.new()
+    var sel: Node = _PointerSelector.new()
     sel.name = node_name
     parent.add_child(sel)
 

@@ -4,6 +4,8 @@ extends RefCounted
 ## PUENTE.md §4: shader_create, shader_set_param, material_create_pbr,
 ## material_set_param, material_assign_mesh, environment_setup, light_setup_shadows.
 
+const _VisualFx = preload("res://addons/unbound/modules/visual_fx.gd")
+
 const VISUAL_TOOLS := [
     "shader_create",
     "shader_set_param",
@@ -99,7 +101,7 @@ static func _parse_vec3(bridge: Node, val: Variant) -> Variant:
 
 static func _t_shader_create(bridge: Node, args: Dictionary) -> Dictionary:
     var codigo := String(args.get("codigo", ""))
-    var built := UnboundVisualFx.create_shader(codigo)
+    var built := _VisualFx.create_shader(codigo)
     if not bool(built.get("ok", false)):
         return _err(String(built.get("error", "Error creando shader")), built)
     var shader := built["shader"] as Shader
@@ -246,7 +248,7 @@ static func _t_material_create_pbr(bridge: Node, args: Dictionary) -> Dictionary
         cfg["emission_enabled"] = true
     var albedo: Variant = _parse_color(bridge, raw_albedo)
     var emission: Variant = _parse_color(bridge, raw_emission)
-    var mat := UnboundVisualFx.create_pbr_material(cfg, albedo, emission)
+    var mat := _VisualFx.create_pbr_material(cfg, albedo, emission)
 
     var ruta := String(args.get("ruta", "")).strip_edges()
     if ruta != "":
@@ -354,7 +356,7 @@ static func _t_material_assign_mesh(bridge: Node, args: Dictionary) -> Dictionar
             mat = sm
     elif mat_arg is Dictionary:
         var md := mat_arg as Dictionary
-        mat = UnboundVisualFx.create_pbr_material(
+        mat = _VisualFx.create_pbr_material(
             md,
             _parse_color(bridge, md.get("albedo_color", md.get("albedo", md.get("color", null)))),
             _parse_color(bridge, md.get("emission_color", md.get("emission", null)))
@@ -372,7 +374,7 @@ static func _t_material_assign_mesh(bridge: Node, args: Dictionary) -> Dictionar
         var inline_cfg := args.duplicate(true)
         if (args.has("emission_color") or args.has("emission")) and not inline_cfg.has("emission_enabled"):
             inline_cfg["emission_enabled"] = true
-        mat = UnboundVisualFx.create_pbr_material(
+        mat = _VisualFx.create_pbr_material(
             inline_cfg,
             _parse_color(bridge, args.get("albedo_color", args.get("albedo", args.get("color", null)))),
             _parse_color(bridge, args.get("emission_color", args.get("emission", null)))
@@ -476,7 +478,7 @@ static func _t_environment_setup(bridge: Node, args: Dictionary) -> Dictionary:
     if cfg.has("bg_color"):
         cfg["bg_color"] = _parse_color(bridge, cfg["bg_color"])
 
-    var we := UnboundVisualFx.setup_environment(parent, name_str, cfg, top_col, hor_col)
+    var we := _VisualFx.setup_environment(parent, name_str, cfg, top_col, hor_col)
     if not we.is_inside_tree() or we.environment == null:
         return _err("verify falló: WorldEnvironment sin Environment activo")
 
@@ -498,7 +500,7 @@ static func _t_light_setup_shadows(bridge: Node, args: Dictionary) -> Dictionary
         name_str = "MainLight"
     var tipo := String(args.get("tipo", "directional")).strip_edges()
 
-    var light := UnboundVisualFx.setup_light(
+    var light := _VisualFx.setup_light(
         parent,
         name_str,
         tipo,

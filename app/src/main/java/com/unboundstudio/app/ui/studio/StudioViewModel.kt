@@ -1314,7 +1314,8 @@ class StudioViewModel(
                         .put("nombre", "SkyEnv")
                         .put("background_mode", "sky")
                         .put("glow_enabled", true)
-                        .put("fog_enabled", true),
+                        .put("fog_enabled", true)
+                        .put("fog_density", 0.0045),
                 )
                 val rLight = cliente.llamar(
                     "light_setup_shadows",
@@ -1323,8 +1324,8 @@ class StudioViewModel(
                         .put("nombre", "SunLight")
                         .put("tipo", "directional")
                         .put("shadows", true)
-                        .put("energy", 1.25)
-                        .put("rotation_deg", vec3(-42.0, 32.0, 0.0)),
+                        .put("energy", 1.35)
+                        .put("rotation_deg", vec3(-38.0, 34.0, 0.0)),
                 )
                 val rSeed = cliente.llamar(
                     "procedural_seed_set",
@@ -1332,8 +1333,8 @@ class StudioViewModel(
                         .put("padre", "/root/VertilSandbox")
                         .put("nombre", "WorldStream")
                         .put("seed", 202612)
-                        .put("frequency", 0.025)
-                        .put("height_amplitude", 5.5),
+                        .put("frequency", 0.024)
+                        .put("height_amplitude", 6.2),
                 )
                 val rBiomePradera = cliente.llamar(
                     "biome_define",
@@ -1341,17 +1342,26 @@ class StudioViewModel(
                         .put("streamer", "/root/VertilSandbox/WorldStream")
                         .put("id", "pradera")
                         .put("min_height", -12.0)
-                        .put("max_height", 4.5)
-                        .put("ground_color", colorJson(0.22, 0.42, 0.19)),
+                        .put("max_height", 3.6)
+                        .put("ground_color", colorJson(0.21, 0.42, 0.18)),
                 )
                 val rBiomeColina = cliente.llamar(
                     "biome_define",
                     JSONObject()
                         .put("streamer", "/root/VertilSandbox/WorldStream")
                         .put("id", "colina")
-                        .put("min_height", 4.5)
-                        .put("max_height", 24.0)
-                        .put("ground_color", colorJson(0.36, 0.34, 0.28)),
+                        .put("min_height", 3.6)
+                        .put("max_height", 7.2)
+                        .put("ground_color", colorJson(0.32, 0.38, 0.23)),
+                )
+                val rBiomeCumbre = cliente.llamar(
+                    "biome_define",
+                    JSONObject()
+                        .put("streamer", "/root/VertilSandbox/WorldStream")
+                        .put("id", "cumbre")
+                        .put("min_height", 7.2)
+                        .put("max_height", 28.0)
+                        .put("ground_color", colorJson(0.42, 0.40, 0.36)),
                 )
                 val rStream = cliente.llamar(
                     "chunk_stream_configure",
@@ -1368,10 +1378,51 @@ class StudioViewModel(
                         .put("nombre", "ForestTrees")
                         .put("streamer", "/root/VertilSandbox/WorldStream")
                         .put("shape", "tree")
-                        .put("count", 42)
+                        .put("count", 34)
+                        .put("min_scale", 0.85)
+                        .put("max_scale", 1.45)
                         .put("area_size", JSONObject().put("\$type", "Vector2").put("x", 76.0).put("y", 76.0))
                         .put("use_colors", true)
                         .put("seed", 202612),
+                )
+                val rPines = cliente.llamar(
+                    "multimesh_populate",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "AlpinePines")
+                        .put("streamer", "/root/VertilSandbox/WorldStream")
+                        .put("shape", "pine")
+                        .put("count", 24)
+                        .put("min_scale", 0.9)
+                        .put("max_scale", 1.55)
+                        .put("area_size", JSONObject().put("\$type", "Vector2").put("x", 78.0).put("y", 78.0))
+                        .put("seed", 202614),
+                )
+                val rRocks = cliente.llamar(
+                    "multimesh_populate",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "WildRocks")
+                        .put("streamer", "/root/VertilSandbox/WorldStream")
+                        .put("shape", "rock")
+                        .put("count", 22)
+                        .put("min_scale", 0.65)
+                        .put("max_scale", 1.65)
+                        .put("area_size", JSONObject().put("\$type", "Vector2").put("x", 70.0).put("y", 70.0))
+                        .put("seed", 202615),
+                )
+                val rBushes = cliente.llamar(
+                    "multimesh_populate",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "WoodlandBushes")
+                        .put("streamer", "/root/VertilSandbox/WorldStream")
+                        .put("shape", "bush")
+                        .put("count", 28)
+                        .put("min_scale", 0.75)
+                        .put("max_scale", 1.35)
+                        .put("area_size", JSONObject().put("\$type", "Vector2").put("x", 64.0).put("y", 64.0))
+                        .put("seed", 202616),
                 )
                 val rGrass = cliente.llamar(
                     "multimesh_populate",
@@ -1380,7 +1431,10 @@ class StudioViewModel(
                         .put("nombre", "MeadowGrass")
                         .put("streamer", "/root/VertilSandbox/WorldStream")
                         .put("shape", "grass")
-                        .put("count", 96)
+                        .put("count", 240)
+                        .put("min_scale", 0.75)
+                        .put("max_scale", 1.35)
+                        .put("lod_end", 48.0)
                         .put("area_size", JSONObject().put("\$type", "Vector2").put("x", 56.0).put("y", 56.0))
                         .put("use_colors", true)
                         .put("seed", 202613),
@@ -1392,7 +1446,10 @@ class StudioViewModel(
                         .put("ruta", "/root/VertilSandbox")
                         .put("source", "ai"),
                 )
-                listOf(rRoot, rEnv, rLight, rSeed, rBiomePradera, rBiomeColina, rStream, rTrees, rGrass, rFocus)
+                listOf(
+                    rRoot, rEnv, rLight, rSeed, rBiomePradera, rBiomeColina, rBiomeCumbre,
+                    rStream, rTrees, rPines, rRocks, rBushes, rGrass, rFocus,
+                )
             }
             val todoOk = resultados.all { it.ok }
             val totalMs = resultados.sumOf { it.latenciaMs }
@@ -1405,7 +1462,7 @@ class StudioViewModel(
             registrarLog(
                 "Fase 3 World Blueprint",
                 todoOk,
-                "${resultados.size} pasos (${resultados.count { it.ok }}/${resultados.size} ok) · terreno + árboles + pasto + cielo",
+                "${resultados.size} pasos (${resultados.count { it.ok }}/${resultados.size} ok) · terreno + árboles + pinos + rocas + pasto + cielo",
                 totalMs,
             )
             refrescarArbolEscena()

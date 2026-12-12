@@ -3,6 +3,13 @@ extends RefCounted
 ## Capa 1 — Compuestos universales sobre los 6 Servicios Base (PUENTE.md §3.1).
 ## Cero supuestos de género y cero dependencias sobre módulos Opt-In.
 
+const _Modules = preload("res://addons/unbound/bridge/godot_bridge_modules.gd")
+const _Fase2Visual = preload("res://addons/unbound/bridge/godot_bridge_fase2_visual.gd")
+const _Fase2Media = preload("res://addons/unbound/bridge/godot_bridge_fase2_media.gd")
+const _Fase3World = preload("res://addons/unbound/bridge/godot_bridge_fase3_world.gd")
+const _Assets = preload("res://addons/unbound/bridge/godot_bridge_assets.gd")
+const _Universal = preload("res://addons/unbound/bridge/godot_bridge_universal.gd")
+
 const CAPA1_TOOLS := [
     "flow_state_register",
     "flow_transition_define",
@@ -20,12 +27,12 @@ const CAPA1_TOOLS := [
 
 static func handles(herramienta: String) -> bool:
     return CAPA1_TOOLS.has(herramienta) \
-        or GodotBridgeModules.handles(herramienta) \
-        or GodotBridgeFase2Visual.handles(herramienta) \
-        or GodotBridgeFase2Media.handles(herramienta) \
-        or GodotBridgeFase3World.handles(herramienta) \
-        or GodotBridgeAssets.handles(herramienta) \
-        or GodotBridgeUniversal.handles(herramienta)
+        or _Modules.handles(herramienta) \
+        or _Fase2Visual.handles(herramienta) \
+        or _Fase2Media.handles(herramienta) \
+        or _Fase3World.handles(herramienta) \
+        or _Assets.handles(herramienta) \
+        or _Universal.handles(herramienta)
 
 
 ## Retorna: { "handled": bool, "ok": bool, "error": Variant, "evidencia": Variant, "mutated": bool, "settings_mutated": bool }
@@ -33,24 +40,24 @@ static func dispatch(bridge: Node, herramienta: String, args: Dictionary) -> Dic
     if not handles(herramienta):
         return { "handled": false }
 
-    if GodotBridgeFase2Visual.handles(herramienta):
-        return GodotBridgeFase2Visual.dispatch(bridge, herramienta, args)
-    if GodotBridgeFase2Media.handles(herramienta):
-        return GodotBridgeFase2Media.dispatch(bridge, herramienta, args)
-    if GodotBridgeFase3World.handles(herramienta):
-        return GodotBridgeFase3World.dispatch(bridge, herramienta, args)
-    if GodotBridgeAssets.handles(herramienta):
-        return GodotBridgeAssets.dispatch(bridge, herramienta, args)
-    if GodotBridgeUniversal.handles(herramienta):
-        return GodotBridgeUniversal.dispatch(bridge, herramienta, args)
+    if _Fase2Visual.handles(herramienta):
+        return _Fase2Visual.dispatch(bridge, herramienta, args)
+    if _Fase2Media.handles(herramienta):
+        return _Fase2Media.dispatch(bridge, herramienta, args)
+    if _Fase3World.handles(herramienta):
+        return _Fase3World.dispatch(bridge, herramienta, args)
+    if _Assets.handles(herramienta):
+        return _Assets.dispatch(bridge, herramienta, args)
+    if _Universal.handles(herramienta):
+        return _Universal.dispatch(bridge, herramienta, args)
 
     var core: Node = bridge.get_tree().root.get_node_or_null(NodePath("UnboundCore"))
     if core == null:
         return _err("UnboundCore autoload no está disponible en /root/UnboundCore")
     core.ensure_services()
 
-    if GodotBridgeModules.handles(herramienta):
-        return GodotBridgeModules.dispatch(bridge, core, herramienta, args)
+    if _Modules.handles(herramienta):
+        return _Modules.dispatch(bridge, core, herramienta, args)
 
     match herramienta:
         "flow_state_register":
@@ -102,7 +109,7 @@ static func _err(msg: String, evidencia: Variant = null) -> Dictionary:
 
 
 static func _t_flow_state_register(core: Node, args: Dictionary) -> Dictionary:
-    var flow := core.get("flow") as UnboundGameFlow
+    var flow: Variant = core.get("flow")
     var state_id := String(args.get("state_id", ""))
     var cfg := {
         "scene_path": String(args.get("scene_path", "")),
@@ -119,7 +126,7 @@ static func _t_flow_state_register(core: Node, args: Dictionary) -> Dictionary:
 
 
 static func _t_flow_transition_define(core: Node, args: Dictionary) -> Dictionary:
-    var flow := core.get("flow") as UnboundGameFlow
+    var flow: Variant = core.get("flow")
     if args.has("strict"):
         flow.set_strict_transitions(bool(args.get("strict", false)))
     var from_s := String(args.get("from_state", ""))
@@ -133,7 +140,7 @@ static func _t_flow_transition_define(core: Node, args: Dictionary) -> Dictionar
 
 
 static func _t_flow_go(core: Node, args: Dictionary) -> Dictionary:
-    var flow := core.get("flow") as UnboundGameFlow
+    var flow: Variant = core.get("flow")
     var ctx: Dictionary = args.get("context", {}) if args.get("context", {}) is Dictionary else {}
     var instantiate_scene := bool(args.get("instantiate_scene", false))
     var res: Dictionary
@@ -152,7 +159,7 @@ static func _t_flow_go(core: Node, args: Dictionary) -> Dictionary:
 
 
 static func _t_save_slot_configure(core: Node, args: Dictionary) -> Dictionary:
-    var save := core.get("save") as UnboundSaveService
+    var save: Variant = core.get("save")
     var res := save.configure(args)
     if not bool(res.get("ok", false)):
         return _err(String(res.get("error", "Error configurando SaveService")), res)
@@ -160,7 +167,7 @@ static func _t_save_slot_configure(core: Node, args: Dictionary) -> Dictionary:
 
 
 static func _t_save_write_read(core: Node, args: Dictionary) -> Dictionary:
-    var save := core.get("save") as UnboundSaveService
+    var save: Variant = core.get("save")
     var mode := String(args.get("mode", "read")).strip_edges().to_lower()
     var slot_id := String(args.get("slot_id", ""))
     match mode:
@@ -197,7 +204,7 @@ static func _t_save_write_read(core: Node, args: Dictionary) -> Dictionary:
 
 
 static func _t_event_bus_emit(core: Node, args: Dictionary) -> Dictionary:
-    var events_bus := core.get("events") as UnboundEventBus
+    var events_bus: Variant = core.get("events")
     var mode := String(args.get("mode", "emit")).strip_edges().to_lower()
     var scope := String(args.get("scope", "global"))
     match mode:
@@ -226,7 +233,7 @@ static func _t_event_bus_emit(core: Node, args: Dictionary) -> Dictionary:
 
 
 static func _t_input_action_bind(core: Node, args: Dictionary) -> Dictionary:
-    var router := core.get("input_router") as UnboundInputRouter
+    var router: Variant = core.get("input_router")
     var action := String(args.get("action", ""))
     var bindings: Array = args.get("bindings", []) if args.get("bindings", []) is Array else []
     var deadzone := float(args.get("deadzone", 0.2))
@@ -243,7 +250,7 @@ static func _t_input_action_bind(core: Node, args: Dictionary) -> Dictionary:
 
 
 static func _t_audio_buses_setup(core: Node, args: Dictionary) -> Dictionary:
-    var audio := core.get("audio") as UnboundAudioService
+    var audio: Variant = core.get("audio")
     var buses: Array = []
     if bool(args.get("ensure_defaults", true)):
         buses = audio.ensure_default_buses()
@@ -268,7 +275,7 @@ static func _t_audio_buses_setup(core: Node, args: Dictionary) -> Dictionary:
 
 
 static func _t_quality_profile_configure(core: Node, args: Dictionary) -> Dictionary:
-    var quality := core.get("quality") as UnboundQualityService
+    var quality: Variant = core.get("quality")
     var profile := String(args.get("profile", quality.get_current_profile()))
     var overrides: Dictionary = args.get("overrides", {}) if args.get("overrides", {}) is Dictionary else {}
     var res := quality.apply_profile(profile, overrides)

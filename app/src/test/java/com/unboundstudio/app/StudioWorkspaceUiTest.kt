@@ -18,6 +18,7 @@ import com.unboundstudio.app.bridge.GodotBridgeClient
 import com.unboundstudio.app.ui.studio.VertilRealmsApp
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,8 +35,8 @@ class StudioWorkspaceUiTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private class RecordingBridgeGateway : BridgeGateway {
-        val calls = mutableListOf<Pair<String, JSONObject>>()
-        var sandboxCreated = false
+        val calls = CopyOnWriteArrayList<Pair<String, JSONObject>>()
+        @Volatile var sandboxCreated = false
 
         override fun llamar(
             herramienta: String,
@@ -282,7 +283,7 @@ class StudioWorkspaceUiTest {
     @Test
     fun tab_switches_preserve_studio_viewport_and_camera_controls_and_escena_without_ruta_never_crashes() {
         val gateway = object : BridgeGateway {
-            val calls = mutableListOf<Pair<String, JSONObject>>()
+            val calls = CopyOnWriteArrayList<Pair<String, JSONObject>>()
             override fun llamar(herramienta: String, args: JSONObject, timeoutMs: Long): GodotBridgeClient.Respuesta {
                 calls.add(herramienta to args)
                 val evidencia = when (herramienta) {
@@ -376,6 +377,8 @@ class StudioWorkspaceUiTest {
             gateway.calls.any { it.first == "multimesh_populate" && it.second.optString("shape") == "grass" }
         }
         assertTrue(gateway.calls.any { it.first == "multimesh_populate" && it.second.optString("shape") == "tree" })
+        assertTrue(gateway.calls.any { it.first == "multimesh_populate" && it.second.optString("shape") == "pine" })
+        assertTrue(gateway.calls.any { it.first == "multimesh_populate" && it.second.optString("shape") == "rock" })
         assertTrue(gateway.calls.any { it.first == "biome_define" && it.second.optString("id") == "pradera" })
         assertFalse(gateway.calls.any { it.first == "camera_rig_attach" })
     }

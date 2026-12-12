@@ -12,8 +12,17 @@ extends Node
 ## llamando a UnboundBridge.toolResponse(id, respuesta_json) (@UsedByGodot).
 ## En pruebas headless (CI y sandbox) las llamadas entran por dispatch_json().
 
-const BRIDGE_VERSION := "1.0.1"
+const BRIDGE_VERSION := "1.1.0"
 const CAPA0_VERSION := "v0.3.1-capa0"
+
+const _BridgeAnalysis = preload("res://addons/unbound/bridge/godot_bridge_analysis.gd")
+const _BridgeCapa1 = preload("res://addons/unbound/bridge/godot_bridge_capa1.gd")
+const _BridgeModules = preload("res://addons/unbound/bridge/godot_bridge_modules.gd")
+const _BridgeFase2Visual = preload("res://addons/unbound/bridge/godot_bridge_fase2_visual.gd")
+const _BridgeFase2Media = preload("res://addons/unbound/bridge/godot_bridge_fase2_media.gd")
+const _BridgeFase3World = preload("res://addons/unbound/bridge/godot_bridge_fase3_world.gd")
+const _BridgeAssets = preload("res://addons/unbound/bridge/godot_bridge_assets.gd")
+const _BridgeUniversal = preload("res://addons/unbound/bridge/godot_bridge_universal.gd")
 
 ## Rutas válidas para script_write / resource_save: dentro del proyecto.
 const PREFIJO_PROYECTO := "res://"
@@ -211,17 +220,41 @@ func _dispatch(herramienta: String, args: Dictionary) -> Dictionary:
 		"run_headless_test":
 			return _fail("run_headless_test es asíncrona: usa dispatch_json_async (espera frames del motor)", null, "run_headless_test")
 		_:
-			var capa1 := GodotBridgeCapa1.dispatch(self, herramienta, args)
-			if bool(capa1.get("handled", false)):
-				if bool(capa1.get("ok", false)):
-					if bool(capa1.get("mutated", false)):
-						_escrituras += 1
-						_notificar_mutacion(herramienta, args, capa1.get("evidencia"))
-					if bool(capa1.get("settings_mutated", false)):
-						_ajustes_cambiados += 1
-					return _ok(capa1.get("evidencia"))
-				return _fail(String(capa1.get("error", "Error en Capa 1")), capa1.get("evidencia"), herramienta)
+			var capa_res := _despachar_submodulo(herramienta, args)
+			if bool(capa_res.get("handled", false)):
+				return _aplicar_resultado_capa(herramienta, args, capa_res)
 			return _fail("Herramienta desconocida: %s (Capa 0 + Capa 1 base)" % herramienta, null, herramienta)
+
+
+func _despachar_submodulo(herramienta: String, args: Dictionary) -> Dictionary:
+	if _BridgeFase2Visual.handles(herramienta):
+		return _BridgeFase2Visual.dispatch(self, herramienta, args)
+	if _BridgeFase2Media.handles(herramienta):
+		return _BridgeFase2Media.dispatch(self, herramienta, args)
+	if _BridgeFase3World.handles(herramienta):
+		return _BridgeFase3World.dispatch(self, herramienta, args)
+	if _BridgeAssets.handles(herramienta):
+		return _BridgeAssets.dispatch(self, herramienta, args)
+	if _BridgeUniversal.handles(herramienta):
+		return _BridgeUniversal.dispatch(self, herramienta, args)
+	if _BridgeModules.handles(herramienta):
+		var core := get_tree().root.get_node_or_null(NodePath("UnboundCore"))
+		if core != null:
+			if core.has_method("ensure_services"):
+				core.call("ensure_services")
+			return _BridgeModules.dispatch(self, core, herramienta, args)
+	return _BridgeCapa1.dispatch(self, herramienta, args)
+
+
+func _aplicar_resultado_capa(herramienta: String, args: Dictionary, capa1: Dictionary) -> Dictionary:
+	if bool(capa1.get("ok", false)):
+		if bool(capa1.get("mutated", false)):
+			_escrituras += 1
+			_notificar_mutacion(herramienta, args, capa1.get("evidencia"))
+		if bool(capa1.get("settings_mutated", false)):
+			_ajustes_cambiados += 1
+		return _ok(capa1.get("evidencia"))
+	return _fail(String(capa1.get("error", "Error en Capa 1")), capa1.get("evidencia"), herramienta)
 
 
 func _ok(evidencia: Variant) -> Dictionary:
@@ -639,6 +672,9 @@ func _coercionar_para_propiedad(obj: Object, prop_info: Dictionary, raw: Variant
 					return s.to_int()
 				if s.is_valid_float():
 					return int(round(s.to_float()))
+				var enum_val := _resolver_enum_propiedad(obj, prop_info, s)
+				if enum_val != null:
+					return int(enum_val)
 				var const_name := s.get_slice(".", s.get_slice_count(".") - 1) if s.contains(".") else s
 				if ClassDB.class_has_integer_constant(StringName(obj.get_class()), StringName(const_name)):
 					return ClassDB.class_get_integer_constant(StringName(obj.get_class()), StringName(const_name))
@@ -852,6 +888,70 @@ func _propiedad_existe(obj: Object, propiedad: String) -> bool:
 	return not _obtener_info_propiedad(obj, propiedad).is_empty()
 
 
+const PROPERTY_ALIASES := {
+	"energy": ["light_energy", "ambient_light_energy", "glow_intensity"],
+	"color": ["light_color", "albedo_color", "bg_color"],
+	"shadows_enabled": ["shadow_enabled"],
+	"shadows": ["shadow_enabled"],
+	"shadow_mode": ["directional_shadow_mode"],
+	"shadow_max_distance": ["directional_shadow_max_distance"],
+	"range": ["omni_range", "spot_range"],
+	"angle": ["spot_angle"],
+	"ambient_energy": ["ambient_light_energy"],
+	"rotation_deg": ["rotation_degrees"],
+	"translation": ["position"],
+	"albedo": ["albedo_color"],
+	"emission_color": ["emission"],
+	"emission_energy": ["emission_energy_multiplier"],
+}
+
+
+func _resolver_nombre_propiedad(obj: Object, propiedad: String) -> String:
+	var clean := String(propiedad).strip_edges()
+	if clean == "":
+		return clean
+	if _propiedad_existe(obj, clean):
+		return clean
+	var lower := clean.to_lower()
+	if PROPERTY_ALIASES.has(lower):
+		for candidate in PROPERTY_ALIASES[lower]:
+			if _propiedad_existe(obj, String(candidate)):
+				return String(candidate)
+	return clean
+
+
+func _resolver_enum_propiedad(obj: Object, prop_info: Dictionary, raw_str: String) -> Variant:
+	var norm := raw_str.strip_edges().to_lower().replace("-", "_").replace(" ", "_")
+	var pname := String(prop_info.get("name", ""))
+	if pname == "directional_shadow_mode":
+		match norm:
+			"orthogonal", "ortho", "directional_shadow_orthogonal":
+				return DirectionalLight3D.SHADOW_ORTHOGONAL
+			"parallel_2_splits", "2_splits", "pssm_2_splits", "directional_shadow_parallel_2_splits":
+				return DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			"parallel_4_splits", "4_splits", "pssm_4_splits", "directional_shadow_parallel_4_splits":
+				return DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	if int(prop_info.get("hint", 0)) == PROPERTY_HINT_ENUM:
+		var hint_str := String(prop_info.get("hint_string", ""))
+		if hint_str != "":
+			var items := hint_str.split(",")
+			for i in range(items.size()):
+				var entry := items[i].strip_edges()
+				var label := entry
+				var val := i
+				if entry.contains(":"):
+					var parts := entry.split(":")
+					label = parts[0].strip_edges()
+					if parts[1].strip_edges().is_valid_int():
+						val = parts[1].strip_edges().to_int()
+				var label_norm := label.to_lower().replace("-", "_").replace(" ", "_")
+				if label_norm == norm or norm.ends_with("_" + label_norm):
+					return val
+	if obj is Light3D and pname == "directional_shadow_mode":
+		return null
+	return null
+
+
 func _error_sintaxis(nota: String) -> String:
 	# El texto de parseo completo (línea y carácter exactos) lo imprime el motor
 	# al log; en Android lo captura la app vía logcat (Fase 0, spike). El puente
@@ -922,6 +1022,10 @@ func _t_ping(args: Dictionary) -> Dictionary:
 	return _ok({
 		"version_puente": BRIDGE_VERSION,
 		"version_capa0": CAPA0_VERSION,
+		"capas_activas": [
+			"capa0", "capa1", "modules", "fase2_visual", "fase2_media", "fase3_world", "fase5_assets", "universal"
+		],
+		"submodulos_precargados": _BridgeFase2Visual != null and _BridgeFase3World != null and _BridgeAssets != null and _BridgeUniversal != null,
 		"motor": "%d.%d.%d-%s" % [
 			Engine.get_version_info().get("major", 0),
 			Engine.get_version_info().get("minor", 0),
@@ -1196,10 +1300,11 @@ func _t_node_set_property(args: Dictionary) -> Dictionary:
 	var obj := _resolver_objeto(ruta)
 	if obj == null:
 		return _fail("El nodo o recurso no existe: %s" % ruta, null, "node_set_property")
-	var propiedad := String(args.get("propiedad", ""))
+	var propiedad_pedida := String(args.get("propiedad", ""))
+	var propiedad := _resolver_nombre_propiedad(obj, propiedad_pedida)
 	var prop_info := _obtener_info_propiedad(obj, propiedad)
 	if prop_info.is_empty():
-		return _fail("La propiedad no existe en %s (%s): %s" % [_nombre_objeto(obj), obj.get_class(), propiedad], null, "node_set_property")
+		return _fail("La propiedad no existe en %s (%s): %s" % [_nombre_objeto(obj), obj.get_class(), propiedad_pedida], null, "node_set_property")
 
 	var usage := int(prop_info.get("usage", 0))
 	if (usage & PROPERTY_USAGE_READ_ONLY) != 0:
@@ -1253,9 +1358,10 @@ func _t_node_get_property(args: Dictionary) -> Dictionary:
 	var obj := _resolver_objeto(ruta)
 	if obj == null:
 		return _fail("El nodo o recurso no existe: %s" % ruta, null, "node_get_property")
-	var propiedad := String(args.get("propiedad", ""))
+	var propiedad_pedida := String(args.get("propiedad", ""))
+	var propiedad := _resolver_nombre_propiedad(obj, propiedad_pedida)
 	if not _propiedad_existe(obj, propiedad):
-		return _fail("La propiedad no existe en %s (%s): %s" % [_nombre_objeto(obj), obj.get_class(), propiedad], null, "node_get_property")
+		return _fail("La propiedad no existe en %s (%s): %s" % [_nombre_objeto(obj), obj.get_class(), propiedad_pedida], null, "node_get_property")
 	return _ok({ "propiedad": propiedad, "valor": _a_json(obj.get(propiedad)) })
 
 
@@ -1480,7 +1586,7 @@ func _t_script_write(args: Dictionary) -> Dictionary:
 	if fuente.strip_edges() == "":
 		return _fail("El fuente del script está vacío", null, "script_write")
 	# Análisis estático con lista negra recursiva (§7.3) antes de escribir.
-	var analisis := GodotBridgeAnalysis.analizar(
+	var analisis := _BridgeAnalysis.analizar(
 		ruta, fuente, func(r: String): return _leer_archivo(r))
 	if not analisis.get("ok", false):
 		return _fail("Análisis estático rechazó el script (§7.3)", {
@@ -1742,10 +1848,10 @@ func _t_resource_manage(args: Dictionary) -> Dictionary:
 
 func _t_list_allowed_apis(args: Dictionary) -> Dictionary:
 	return _ok({
-		"version": GodotBridgeAnalysis.VERSION_LISTA_NEGRA,
+		"version": _BridgeAnalysis.VERSION_LISTA_NEGRA,
 		"esquema": "lista blanca amplia + lista negra explícita y recursiva (v0.3.1 §21)",
-		"lista_negra": GodotBridgeAnalysis.LISTA_NEGRA_CLASES,
-		"notas": GodotBridgeAnalysis.NOTAS,
+		"lista_negra": _BridgeAnalysis.LISTA_NEGRA_CLASES,
+		"notas": _BridgeAnalysis.NOTAS,
 	})
 
 
