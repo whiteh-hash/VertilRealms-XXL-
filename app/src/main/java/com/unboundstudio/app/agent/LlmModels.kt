@@ -97,6 +97,7 @@ data class LlmConfig(
     val toolScope: AgentToolScope = AgentToolScope.AUTO,
     val planBeforeBuild: Boolean = false,
     val userCountry: String = "ES",
+    val fallbackModels: List<String> = listOf("qwen/qwen3-coder:free", "openrouter/free"),
 ) {
     val isConfigured: Boolean
         get() = apiKey.isNotBlank() && model.isNotBlank() && baseUrl.isNotBlank()
