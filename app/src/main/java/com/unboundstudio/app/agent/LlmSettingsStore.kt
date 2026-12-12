@@ -28,6 +28,7 @@ class LlmSettingsStore(private val context: Context) : LlmSettingsRepository {
         val TOOL_SCOPE = stringPreferencesKey("tool_scope")
         val PLAN_BEFORE_BUILD = booleanPreferencesKey("plan_before_build")
         val USER_COUNTRY = stringPreferencesKey("user_country")
+        val FALLBACK_MODELS = stringPreferencesKey("fallback_models")
     }
 
     override val configFlow: Flow<LlmConfig> = context.llmSettingsDataStore.data.map { prefs ->
@@ -42,6 +43,8 @@ class LlmSettingsStore(private val context: Context) : LlmSettingsRepository {
             toolScope = AgentToolScope.fromId(prefs[Keys.TOOL_SCOPE]),
             planBeforeBuild = prefs[Keys.PLAN_BEFORE_BUILD] ?: true,
             userCountry = prefs[Keys.USER_COUNTRY]?.takeIf { it.isNotBlank() } ?: "ES",
+            fallbackModels = (prefs[Keys.FALLBACK_MODELS] ?: "qwen/qwen3-coder:free,openrouter/free")
+                .split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct(),
         )
     }
 
@@ -56,6 +59,7 @@ class LlmSettingsStore(private val context: Context) : LlmSettingsRepository {
             prefs[Keys.TOOL_SCOPE] = config.toolScope.id
             prefs[Keys.PLAN_BEFORE_BUILD] = config.planBeforeBuild
             prefs[Keys.USER_COUNTRY] = config.userCountry
+            prefs[Keys.FALLBACK_MODELS] = config.fallbackModels.joinToString(",")
         }
     }
 }
