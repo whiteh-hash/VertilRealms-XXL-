@@ -42,7 +42,7 @@ object BridgeToolCatalog {
                     "material_create_pbr",
                     "material_assign_mesh",
                     "camera_rig_attach",
-                    "touch_controls_attach",
+                    "touch_controls_attach", "mesh_surface_build", "mesh_lathe_build", "mesh_heightfield_build", "mesh_validate",
                 )
             }
             AgentToolScope.AUTO -> selectAutoTools(prompt, all)
@@ -275,6 +275,10 @@ object BridgeToolCatalog {
             "input_action_bind",
             "audio_buses_setup",
             "quality_profile_configure",
+            "mesh_surface_build",
+            "mesh_lathe_build",
+            "mesh_heightfield_build",
+            "mesh_validate",
         )
 
         val selectedNames = LinkedHashSet<String>(essentialCapa0)
