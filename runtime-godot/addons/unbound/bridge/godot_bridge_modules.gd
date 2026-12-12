@@ -85,7 +85,7 @@ static func _t_touch_controls_attach(bridge: Node, args: Dictionary) -> Dictiona
     tc.name = node_name
     parent.add_child(tc)
     var cfg: Dictionary = args.get("config", args) if args.get("config", args) is Dictionary else args
-    var res := tc.configure(cfg)
+    var res: Variant = tc.configure(cfg)
     if not bool(res.get("ok", false)):
         parent.remove_child(tc)
         tc.free()
@@ -127,7 +127,7 @@ static func _t_camera_rig_attach(bridge: Node, args: Dictionary) -> Dictionary:
         var d2: Dictionary = cfg["offset2d"]
         cfg["offset2d"] = Vector2(float(d2.get("x", 0.0)), float(d2.get("y", 0.0)))
 
-    var res := rig.configure(cfg)
+    var res: Variant = rig.configure(cfg)
     if not bool(res.get("ok", false)):
         parent.remove_child(rig)
         rig.free()
@@ -175,7 +175,7 @@ static func _t_stat_bag_attach(bridge: Node, args: Dictionary) -> Dictionary:
                 bag.define_stat(String(item.get("key", "")), item.get("initial", 0), item.get("min", null), item.get("max", null))
 
     # Verify: lectura/escritura confirmada en el nodo.
-    var all_stats := bag.get_all()
+    var all_stats: Variant = bag.get_all()
     for k in all_stats.keys():
         var read_val: Variant = bag.get_stat(String(k))
         if read_val != all_stats[k]:
@@ -259,7 +259,7 @@ static func _t_pointer_selector_attach(bridge: Node, args: Dictionary) -> Dictio
         var cd: Dictionary = cfg["cell_size"]
         cfg["cell_size"] = Vector2(float(cd.get("x", 64.0)), float(cd.get("y", 64.0)))
 
-    var res := sel.configure(cfg)
+    var res: Variant = sel.configure(cfg)
     if not bool(res.get("ok", false)):
         parent.remove_child(sel)
         sel.free()
