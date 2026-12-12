@@ -112,8 +112,8 @@ class AgentOrchestratorTest {
     }
 
     @Test
-    fun tool_catalog_covers_all_90_tools_and_auto_scope_bounds_selection() {
-        assertEquals(90, BridgeToolCatalog.allTools.size)
+    fun tool_catalog_covers_all_94_tools_and_auto_scope_bounds_selection() {
+        assertEquals(94, BridgeToolCatalog.allTools.size)
         val expectedNewTools = listOf(
             "resource_create",
             "node_duplicate",
@@ -178,7 +178,7 @@ class AgentOrchestratorTest {
         assertTrue(openWorldTools.any { it.name == "multimesh_populate" })
         assertFalse(openWorldTools.any { it.name == "touch_controls_attach" })
 
-        assertEquals(90, BridgeToolCatalog.selectTools("cualquiera", AgentToolScope.ALL_62).size)
+        assertEquals(94, BridgeToolCatalog.selectTools("cualquiera", AgentToolScope.ALL_62).size)
     }
 
     @Test

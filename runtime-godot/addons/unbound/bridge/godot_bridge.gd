@@ -23,6 +23,7 @@ const _BridgeFase2Media = preload("res://addons/unbound/bridge/godot_bridge_fase
 const _BridgeFase3World = preload("res://addons/unbound/bridge/godot_bridge_fase3_world.gd")
 const _BridgeAssets = preload("res://addons/unbound/bridge/godot_bridge_assets.gd")
 const _BridgeUniversal = preload("res://addons/unbound/bridge/godot_bridge_universal.gd")
+const _BridgeProceduralGeometry = preload("res://addons/unbound/bridge/godot_bridge_procedural_geometry.gd")
 
 ## Rutas válidas para script_write / resource_save: dentro del proyecto.
 const PREFIJO_PROYECTO := "res://"
@@ -237,6 +238,8 @@ func _despachar_submodulo(herramienta: String, args: Dictionary) -> Dictionary:
 		return _BridgeAssets.dispatch(self, herramienta, args)
 	if _BridgeUniversal.handles(herramienta):
 		return _BridgeUniversal.dispatch(self, herramienta, args)
+	if _BridgeProceduralGeometry.handles(herramienta):
+		return _BridgeProceduralGeometry.dispatch(self, herramienta, args)
 	if _BridgeModules.handles(herramienta):
 		var core := get_tree().root.get_node_or_null(NodePath("UnboundCore"))
 		if core != null:

@@ -137,6 +137,11 @@ jobs:
             scene: "res://tests/test_universal_assets.tscn"
             marker: "REPORTE_UNIVERSAL_ASSETS_JSON"
             prefix: "SUITE_UNIVERSAL_ASSETS"
+          - id: procedural-geometry
+            label: "Geometría procedural (mallas, revolución y terrenos)"
+            scene: "res://tests/test_procedural_geometry.tscn"
+            marker: "REPORTE_PROCEDURAL_GEOMETRY_JSON"
+            prefix: "SUITE_PROCEDURAL_GEOMETRY"
           - id: builder-runner
             label: "Builder Endless Runner (Capa 0)"
             scene: "res://tools/builder_endless_runner.tscn"
