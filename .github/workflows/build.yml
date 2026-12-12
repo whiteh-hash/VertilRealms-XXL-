@@ -149,7 +149,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle -p . :app:testDebugUnitTest --no-daemon
+          gradle -p . :app:testDebugUnitTest --no-daemon --stacktrace -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
 
       - name: Build APK debug (Gradle; motor via org.godotengine:godot + AAR fused)
         shell: bash
