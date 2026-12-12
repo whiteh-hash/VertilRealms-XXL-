@@ -62,6 +62,35 @@ class LlmProviderClient(
         messages: List<LlmMessage>,
         tools: List<ToolDefinition>,
     ): LlmTurnResponse {
+        val candidates = if (config.provider == LlmProviderType.OPENROUTER) {
+            (listOf(config.model) + config.fallbackModels)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+        } else {
+            listOf(config.model)
+        }
+        var lastError: LlmProviderException? = null
+        candidates.forEachIndexed { index, candidate ->
+            try {
+                return generateTurnSingle(config.copy(model = candidate), systemPrompt, messages, tools)
+            } catch (e: LlmProviderException) {
+                lastError = e
+                val retryable = e.statusCode == null || e.statusCode == 402 ||
+                    e.statusCode == 408 || e.statusCode == 429 ||
+                    (e.statusCode != null && e.statusCode in 500..599)
+                if (!retryable || index == candidates.lastIndex) throw e
+            }
+        }
+        throw lastError ?: LlmProviderException("No hay modelos alternativos disponibles.")
+    }
+
+    private fun generateTurnSingle(
+        config: LlmConfig,
+        systemPrompt: String,
+        messages: List<LlmMessage>,
+        tools: List<ToolDefinition>,
+    ): LlmTurnResponse {
         if (config.apiKey.isBlank()) {
             throw LlmProviderException("Falta configurar la API Key BYOK en Ajustes.")
         }
