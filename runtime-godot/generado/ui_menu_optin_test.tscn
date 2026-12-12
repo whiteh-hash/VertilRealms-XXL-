@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[node name="Ui_Menu" type="CanvasLayer" unique_id=1314078430]
+layer = 10
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=1367339946]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.07, 0.09, 0.14, 0.88)
+
+[node name="Center" type="CenterContainer" parent="." unique_id=1441537490]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Box" type="VBoxContainer" parent="Center" unique_id=1737081915]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Center/Box" unique_id=1509079564]
+layout_mode = 2
+text = "Test Game"
+horizontal_alignment = 1
+
+[node name="Action_0" type="Button" parent="Center/Box" unique_id=569812334]
+custom_minimum_size = Vector2(220, 48)
+layout_mode = 2
+text = "Play"

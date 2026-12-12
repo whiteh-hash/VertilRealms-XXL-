@@ -1,0 +1,126 @@
+# .github/workflows/build.yml — compila la APP (Kotlin + Godot embebido).
+# Fase 0: GitHub Actions es la computadora del proyecto (§2, principio 9).
+#
+# Flujo oficial de embedding (docs Godot 4.8 "Embedding Godot in Android projects"),
+# VALIDADO LOCALMENTE el 11-dic-2026 (ver ESTADO.md §"Compilación local"):
+#   1. Instala el editor Godot 4.8 + android_source.zip de las plantillas de exportación.
+#   2. Instala la plantilla de build Android en res://android/build CON MARCADORES
+#      (.build_version + .gdignore): sin ellos el export rechaza el directorio.
+#   3. Configura Editor Settings (java_sdk_path / android_sdk_path): el export NO
+#      lee ANDROID_HOME/JAVA_HOME de entorno, lee esas claves de settings.
+#   4. Exporta runtime-godot como AAR ("Android AAR", export_format=2 → fused
+#      library en 4.8: assets del proyecto sin el motor).
+#   5. Gradle compila la app: motor vía org.godotengine:godot:4.8.0.stable (Maven)
+#      + AAR fused (proyecto) → el APK queda con motor + proyecto.
+#
+# El runner ubuntu-latest trae Android SDK con licencias aceptadas.
+
+name: Build app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_DIR: ${{ github.workspace }}/.godot-ci
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      # Editor Godot + android_source.zip de las plantillas (cacheado entre corridas).
+      - name: Cache Godot y plantillas de exportación
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot-ci
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Instalar editor Godot y plantilla Android
+        run: |
+          mkdir -p "$GODOT_DIR"
+          cd "$GODOT_DIR"
+          if [ ! -x godot_editor ]; then
+            curl -sL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o editor.zip
+            unzip -o editor.zip
+            mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot_editor
+          fi
+          TPL_VER="${GODOT_VERSION/-stable/.stable}"
+          TPL_DIR="$HOME/.local/share/godot/export_templates/$TPL_VER"
+          if [ ! -f "$TPL_DIR/android_source.zip" ]; then
+            # NOTA: la release de plantillas es un .tpz (ZIP), no un .tgz (bug corregido).
+            curl -sL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o templates.tpz
+            mkdir -p "$TPL_DIR" "$GODOT_DIR/tpltmp"
+            unzip -o templates.tpz "templates/android_source.zip" "templates/version.txt" -d "$GODOT_DIR/tpltmp"
+            cp "$GODOT_DIR"/tpltmp/templates/* "$TPL_DIR/"
+          fi
+          chmod +x godot_editor
+          ./godot_editor --version
+
+      # El export de Godot exige estas rutas en Editor Settings (no bastan env vars).
+      - name: Configurar Editor Settings del export
+        run: |
+          mkdir -p ~/.local/share/godot
+          cat > ~/.local/share/godot/editor_settings-4.tres <<EOF
+          [export]
+
+          android/android_sdk_path="${ANDROID_HOME}"
+          android/build/automatically_delete_build_directory=true
+          android/java_sdk_path="${JAVA_HOME}"
+          EOF
+
+      - name: Aceptar licencias del SDK Android (si hiciera falta)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Instalar plantilla de build Android en runtime-godot (con marcadores)
+        run: |
+          TPL_VER="${GODOT_VERSION/-stable/.stable}"
+          TPL_DIR="$HOME/.local/share/godot/export_templates/$TPL_VER"
+          mkdir -p runtime-godot/android/build
+          unzip -o "$TPL_DIR/android_source.zip" -d runtime-godot/android/build > /dev/null
+          # Marcadores que el export valida (plantilla oficial instalada a mano):
+          printf "%s\n" "$TPL_VER" > runtime-godot/android/.build_version
+          touch runtime-godot/android/build/.gdignore
+
+      - name: Exportar runtime Godot como AAR (export_format=2)
+        run: |
+          mkdir -p app/godot-project
+          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
+            --export-release "Android AAR" "$GITHUB_WORKSPACE/app/godot-project/unbound-runtime.aar"
+
+      # app/build.gradle.kts fija debugConfig a ${rootDir}/debug.keystore.
+      # Crear la clave efímera requerida en el runner (solo para builds debug).
+      - name: Generar keystore de depuración requerido por debugConfig
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Build APK debug (Gradle; motor via org.godotengine:godot + AAR fused)
+        run: gradle -p . :app:assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-aar
+          path: app/godot-project/unbound-runtime.aar

@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://generado/agnostic_action3d.gd" id="1_0hr21"]
+
+[node name="ActionHero" type="Node3D" unique_id=926223957]
+script = ExtResource("1_0hr21")

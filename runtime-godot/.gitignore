@@ -1,0 +1,5 @@
+# Cache de importación de Godot — regenerable, nunca al repositorio.
+.godot/
+# Artefactos generados por el constructor y los tests (regenerables).
+generado/
+export/*.aar

@@ -1,0 +1,61 @@
+# .github/workflows/assets.yml — Capa 2 de §10.3: GitHub Actions como computadora del proyecto.
+# Se dispara desde el navegador del teléfono (workflow_dispatch). Procesa UN asset crudo:
+# reduce malla, genera LOD0/LOD1/LOD2, escribe reporte JSON de triángulos y confirma
+# el resultado al repositorio. El desarrollador nunca toca un PC.
+#
+# Pendiente de validar en Fase 0 (§19):
+#   - versión de Blender fijada (hoy 4.2.0 LTS),
+#   - convención de sufijos LOD que espera Godot 4.8 al importar (LOD0/LOD1/LOD2 vs _lodN),
+#   - codificación KTX2 con toktx/Basis (se añade aquí cuando la validación lo confirme).
+
+name: Procesar asset
+
+on:
+  workflow_dispatch:
+    inputs:
+      asset:
+        description: "Ruta del asset crudo dentro de assets_raw/ (ej. arboles/roble.glb)"
+        required: true
+        type: string
+      lod0_max:
+        description: "Presupuesto informativo de triángulos LOD0"
+        required: false
+        default: "15000"
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descargar Blender (versión fijada)
+        run: |
+          BLENDER_VERSION="4.2.0"
+          curl -L "https://download.blender.org/release/Blender${BLENDER_VERSION%.*}/blender-${BLENDER_VERSION}-linux-x64.tar.xz" -o blender.tar.xz
+          tar -xf blender.tar.xz
+          echo "BLENDER_BIN=${PWD}/blender-${BLENDER_VERSION}-linux-x64/blender" >> "$GITHUB_ENV"
+
+      - name: Procesar asset (reducción + LODs + reporte)
+        run: |
+          test -f "assets_raw/${{ inputs.asset }}" || { echo "No existe assets_raw/${{ inputs.asset }}"; exit 1; }
+          mkdir -p "$(dirname "assets/${{ inputs.asset }}")"
+          "$BLENDER_BIN" --background --python scripts/assets/decimate_lods.py -- \
+            "assets_raw/${{ inputs.asset }}" \
+            "assets/${{ inputs.asset }}" \
+            "${{ inputs.lod0_max }}"
+
+      - name: Guardar reporte como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-asset
+          path: assets/**/*.report.json
+
+      - name: Confirmar asset procesado al repositorio
+        run: |
+          git config user.name "unbound-ci"
+          git config user.email "ci@unbound-studio.local"
+          git add assets/
+          git diff --cached --quiet || git commit -m "Asset procesado: ${{ inputs.asset }} (LODs + reporte)"
+          git push

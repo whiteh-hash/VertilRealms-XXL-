@@ -1,0 +1,310 @@
+extends Node
+## Suite de pruebas headless de la Capa 0 del puente (PUENTE.md §2).
+## Corre con: godot --headless --path <runtime> res://tests/test_runner.tscn
+## Exit code: 0 si todo pasa, 1 si hay fallos. Imprime "REPORTE_TEST_JSON:" con
+## el informe completo para que la CI lo guarde como artefacto.
+
+var _fallos := 0
+var _pruebas := 0
+var _detalle_fallos: Array = []
+
+
+func _ready() -> void:
+        # Espera un frame para que los autoloads queden listos.
+        await get_tree().process_frame
+        await _ejecutar_suite()
+        var informe := {
+                "pruebas": _pruebas,
+                "fallos": _fallos,
+                "detalle": _detalle_fallos,
+                "capa0": String(GodotBridge.CAPA0_VERSION),
+        }
+        print("REPORTE_TEST_JSON:" + JSON.stringify(informe))
+        print("SUITE_CAPA0: %d pruebas, %d fallos" % [_pruebas, _fallos])
+        get_tree().quit(1 if _fallos > 0 else 0)
+
+
+func _check(nombre: String, condicion: bool, detalle := "") -> void:
+        _pruebas += 1
+        if condicion:
+                print("  OK  ", nombre)
+        else:
+                _fallos += 1
+                _detalle_fallos.append({ "prueba": nombre, "detalle": detalle })
+                printerr("  FALLO  ", nombre, " — ", detalle)
+
+
+func _llamar(herramienta: String, args: Dictionary = {}) -> Dictionary:
+        var parsed = JSON.parse_string(GodotBridge.dispatch_json(herramienta, JSON.stringify(args)))
+        if parsed is Dictionary:
+                return parsed
+        return { "ok": false, "error": "respuesta no parseable" }
+
+
+func _llamar_async(herramienta: String, args: Dictionary = {}) -> Dictionary:
+        var parsed = JSON.parse_string(await GodotBridge.dispatch_json_async(herramienta, JSON.stringify(args)))
+        if parsed is Dictionary:
+                return parsed
+        return { "ok": false, "error": "respuesta no parseable" }
+
+
+func _ejecutar_suite() -> void:
+        print("== Suite Capa 0 (puente GodotBridge) ==")
+        # Nota: varias pruebas generan errores de herramienta a propósito; el diario
+        # de errores los acumula y game_errors los devuelve. Eso es el comportamiento
+        # correcto, no un fallo de la suite.
+
+        await _pruebas_contrato()
+        await _pruebas_classdb()
+        await _pruebas_arbol()
+        await _pruebas_scripts()
+        await _pruebas_recursos_ajustes()
+        await _pruebas_partida()
+        await _pruebas_hash()
+
+
+func _pruebas_contrato() -> void:
+        print("-- contrato de respuesta")
+        var r := _llamar("ping")
+        _check("ping responde ok", r.get("ok", false) == true)
+        _check("contrato: claves ok/error/evidencia/hash_estado",
+                r.has("ok") and r.has("error") and r.has("evidencia") and r.has("hash_estado"))
+        _check("ping evidencia con version_puente", String(r.get("evidencia", {}).get("version_puente", "")) != "")
+        var r_desc := _llamar("herramienta_inexistente")
+        _check("herramienta desconocida responde ok=false", r_desc.get("ok", true) == false)
+        var r_mal := _llamar("ping", { "eco": "x" })
+        _check("ping hace eco del parámetro", String(r_mal.get("evidencia", {}).get("eco", "")) == "x")
+        var r_sync := _llamar("run_headless_test", {})
+        _check("run_headless_test por vía síncrona avisa de su naturaleza asíncrona",
+                r_sync.get("ok", true) == false and String(r_sync.get("error", "")).contains("asíncrona"))
+        var r_async := await _llamar_async("ping")
+        _check("ping también disponible por vía asíncrona", r_async.get("ok", false) == true)
+        _check("run_headless_test sin escena falla con error claro", (await _llamar_async("run_headless_test", {})).get("ok", true) == false)
+        _check("list_allowed_apis lista la lista negra",
+                _llamar("list_allowed_apis").get("evidencia", {}).get("lista_negra", []).has("OS"))
+
+
+func _pruebas_classdb() -> void:
+        print("-- classdb_list / classdb_describe")
+        var r := _llamar("classdb_list")
+        _check("classdb_list devuelve clases", int(r.get("evidencia", {}).get("total", 0)) > 100)
+        var r_filtro := _llamar("classdb_list", { "filtro": "CharacterBody" })
+        var clases: Array = r_filtro.get("evidencia", {}).get("clases", [])
+        _check("classdb_list con filtro encuentra CharacterBody3D", clases.has("CharacterBody3D"))
+        var r_vacio := _llamar("classdb_list", { "filtro": "ZZZSinMatcheoZZZ" })
+        _check("classdb_list vacía solo si el filtro no matchea", int(r_vacio.get("evidencia", {}).get("total", -1)) == 0)
+        var r_desc := _llamar("classdb_describe", { "clase": "Node3D" })
+        var props: Array = r_desc.get("evidencia", {}).get("propiedades", [])
+        var metodos: Array = r_desc.get("evidencia", {}).get("metodos", [])
+        var senales: Array = r_desc.get("evidencia", {}).get("senales", [])
+        _check("classdb_describe Node3D trae propiedades", props.any(func(p): return p.get("nombre") == "position"))
+        _check("classdb_describe Node3D trae métodos", metodos.any(func(m): return m.get("nombre") == "rotate"))
+        _check("classdb_describe Node3D trae señales", senales.size() > 0)
+        _check("classdb_describe clase inexistente falla",
+                _llamar("classdb_describe", { "clase": "NoExiste123" }).get("ok", true) == false)
+
+
+func _pruebas_arbol() -> void:
+        print("-- scene_tree_walk / node_create / set-get / call / connect / reparent / delete")
+        var r_walk := _llamar("scene_tree_walk")
+        _check("scene_tree_walk desde la raíz", String(r_walk.get("evidencia", {}).get("nombre", "")) == "root")
+        _check("scene_tree_walk ve el autoload GodotBridge",
+                String(JSON.stringify(r_walk.get("evidencia", {}))).contains("GodotBridge"))
+        _check("scene_tree_walk ruta inexistente falla",
+                _llamar("scene_tree_walk", { "ruta": "/root/NoExiste123" }).get("ok", true) == false)
+
+        var r_crear := _llamar("node_create", { "padre": "/root", "clase": "Node3D", "nombre": "PruebaArbol" })
+        _check("node_create Node3D", r_crear.get("ok", false) == true and String(r_crear.get("evidencia", {}).get("ruta", "")) != "")
+        _check("node_create clase inexistente falla",
+                _llamar("node_create", { "padre": "/root", "clase": "NoExiste", "nombre": "X" }).get("ok", true) == false)
+        _check("node_create clase no instanciable falla",
+                _llamar("node_create", { "padre": "/root", "clase": "Object", "nombre": "X" }).get("ok", true) == false)
+
+        var r_set := _llamar("node_set_property", {
+                "ruta": "/root/PruebaArbol", "propiedad": "position",
+                "valor": { "$type": "Vector3", "x": 1.5, "y": 2.0, "z": -3.0 },
+        })
+        _check("node_set_property position con Vector3 JSON", r_set.get("ok", false) == true)
+        var r_get := _llamar("node_get_property", { "ruta": "/root/PruebaArbol", "propiedad": "position" })
+        var pos: Dictionary = r_get.get("evidencia", {}).get("valor", {})
+        _check("node_get_property devuelve el valor puesto",
+                pos.get("x", 0.0) == 1.5 and pos.get("z", 0.0) == -3.0)
+        _check("node_set_property con propiedad inexistente falla",
+                _llamar("node_set_property", { "ruta": "/root/PruebaArbol", "propiedad": "no_existe", "valor": 1 }).get("ok", true) == false)
+        _check("node_get_property con propiedad inexistente falla",
+                _llamar("node_get_property", { "ruta": "/root/PruebaArbol", "propiedad": "no_existe" }).get("ok", true) == false)
+
+        var r_rot := _llamar("node_call_method", {
+                "ruta": "/root/PruebaArbol", "metodo": "rotate",
+                "args": [1.0, { "$type": "Vector3", "x": 0.0, "y": 1.0, "z": 0.0 }],
+        })
+        _check("node_call_method rotate", r_rot.get("ok", false) == true)
+        _check("node_call_method método inexistente falla",
+                _llamar("node_call_method", { "ruta": "/root/PruebaArbol", "metodo": "no_existe" }).get("ok", true) == false)
+
+        var r_btn := _llamar("node_create", { "padre": "/root", "clase": "Button", "nombre": "BotonPrueba" })
+        var r_lbl := _llamar("node_create", { "padre": "/root", "clase": "Label", "nombre": "EtiquetaPrueba" })
+        _check("creación de Button y Label para señales", r_btn.get("ok", false) and r_lbl.get("ok", false))
+        var r_con := _llamar("node_connect_signal", {
+                "emisor": "/root/BotonPrueba", "senal": "pressed",
+                "receptor": "/root/EtiquetaPrueba", "metodo": "set_text",
+        })
+        _check("node_connect_signal Button.pressed → Label.set_text", r_con.get("ok", false) == true)
+        _check("node_connect_signal con señal inexistente falla",
+                _llamar("node_connect_signal", {
+                        "emisor": "/root/BotonPrueba", "senal": "no_existe",
+                        "receptor": "/root/EtiquetaPrueba", "metodo": "set_text",
+                }).get("ok", true) == false)
+
+        var r_hijo := _llamar("node_create", { "padre": "/root/PruebaArbol", "clase": "Node", "nombre": "HijoMovil" })
+        var r_cont := _llamar("node_create", { "padre": "/root", "clase": "Node", "nombre": "OtroContenedor" })
+        var r_rep := _llamar("node_reparent", { "ruta": "/root/PruebaArbol/HijoMovil", "nuevo_padre": "/root/OtroContenedor" })
+        _check("node_reparent mueve el hijo", r_rep.get("ok", false) == true
+                and r_cont.get("ok", false) and r_hijo.get("ok", false))
+        var r_rep_ciclo := _llamar("node_reparent", { "ruta": "/root/OtroContenedor", "nuevo_padre": "/root/OtroContenedor/HijoMovil" })
+        _check("node_reparent cíclico rechazado", r_rep_ciclo.get("ok", true) == false)
+
+        var r_del := _llamar("node_delete", { "ruta": "/root/PruebaArbol" })
+        _check("node_delete elimina el nodo", r_del.get("ok", false) == true)
+        _check("node_delete verificado: el nodo ya no existe",
+                _llamar("node_get_property", { "ruta": "/root/PruebaArbol", "propiedad": "name" }).get("ok", true) == false)
+
+        # Limpieza del resto de nodos de prueba.
+        _llamar("node_delete", { "ruta": "/root/OtroContenedor" })
+        _llamar("node_delete", { "ruta": "/root/BotonPrueba" })
+        _llamar("node_delete", { "ruta": "/root/EtiquetaPrueba" })
+
+
+func _pruebas_scripts() -> void:
+        print("-- script_write (análisis estático §7.3) / script_compile / script_attach")
+        var fuente_ok := "extends Node\n\nvar contador := 0\n\nfunc sumar(c: int) -> int:\n\tcontador += c\n\treturn contador\n"
+        var r_w := _llamar("script_write", { "ruta": "res://generado/test_valido.gd", "fuente": fuente_ok })
+        _check("script_write válido", r_w.get("ok", false) == true)
+        var ev_w: Dictionary = r_w.get("evidencia", {})
+        _check("script_write deja el archivo re-legible", String(ev_w.get("ruta_fisica", "")) != "")
+
+        var r_os := _llamar("script_write", {
+                "ruta": "res://generado/test_malo_os.gd",
+                "fuente": "extends Node\n\nfunc correr():\n\tvar s = OS.execute(\"ls\", [])\n",
+        })
+        _check("script_write rechaza OS.execute con línea", r_os.get("ok", true) == false
+                and String(JSON.stringify(r_os.get("evidencia", {}))).contains("OS"))
+        var errores_os: Array = r_os.get("evidencia", {}).get("errores", [])
+        if errores_os.size() > 0:
+                _check("script_write reporta línea real del primer error", int(errores_os[0].get("linea", 0)) == 4,
+                        "linea=%s" % str(errores_os[0].get("linea", "?")))
+        else:
+                _check("script_write reporta línea real del primer error", false, "sin errores en evidencia")
+
+        var r_red := _llamar("script_write", {
+                "ruta": "res://generado/test_malo_red.gd",
+                "fuente": "extends Node\n\nfunc pedir():\n\tvar h = HTTPRequest.new()\n",
+        })
+        _check("script_write rechaza HTTPRequest (red vive en Kotlin)", r_red.get("ok", true) == false)
+
+        var r_sint := _llamar("script_write", {
+                "ruta": "res://generado/test_sintaxis_gorda.gd",
+                "fuente": FileAccess.get_file_as_string("res://tests/data/malo_sintaxis.gd"),
+        })
+        _check("script_write acepta escribir (el rechazo de sintaxis es de script_compile)", r_sint.get("ok", false) == true)
+        var r_comp_malo := _llamar("script_compile", { "ruta": "res://tests/data/malo_sintaxis.gd" })
+        _check("script_compile rechaza sintaxis rota", r_comp_malo.get("ok", true) == false)
+        var r_comp := _llamar("script_compile", { "ruta": "res://generado/test_valido.gd" })
+        _check("script_compile compila el script válido", r_comp.get("ok", false) == true
+                and String(r_comp.get("evidencia", {}).get("clase_base", "")) == "Node")
+
+        var r_rec := _llamar("script_write", { "ruta": "res://generado/test_cargador_malo.gd",
+                "fuente": FileAccess.get_file_as_string("res://tests/data/cargador_malo.gd") })
+        _check("análisis recursivo §7.3: cargador de Thread indirecto rechazado", r_rec.get("ok", true) == false)
+        var r_rec_ok := _llamar("script_write", { "ruta": "res://generado/test_cargador_valido.gd",
+                "fuente": FileAccess.get_file_as_string("res://tests/data/cargador_valido.gd") })
+        _check("análisis recursivo §7.3: cargador de script limpio aceptado", r_rec_ok.get("ok", false) == true)
+
+        var r_nodo := _llamar("node_create", { "padre": "/root", "clase": "Node", "nombre": "NodoConScript" })
+        var r_att := _llamar("script_attach", { "nodo": "/root/NodoConScript", "ruta_script": "res://tests/data/valido_marca.gd" })
+        _check("script_attach adjunta el script", r_att.get("ok", false) == true and r_nodo.get("ok", false) == true)
+        var r_marca := _llamar("node_get_property", { "ruta": "/root/NodoConScript", "propiedad": "marca" })
+        _check("la propiedad del script adjunto es visible (marca=adjuntado)",
+                String(r_marca.get("evidencia", {}).get("valor", "")) == "adjuntado")
+        _check("script_write fuera del proyecto rechazado",
+                _llamar("script_write", { "ruta": "/etc/passwd", "fuente": "extends Node" }).get("ok", true) == false)
+
+        _llamar("node_delete", { "ruta": "/root/NodoConScript" })
+
+
+func _pruebas_recursos_ajustes() -> void:
+        print("-- resource_load / resource_save / project_settings")
+        var r_load := _llamar("resource_load", { "ruta": "res://tests/data/recurso_ok.tres" })
+        _check("resource_load carga .tres", r_load.get("ok", false) == true
+                and String(r_load.get("evidencia", {}).get("tipo", "")) == "Resource")
+        _check("resource_load de inexistente falla",
+                _llamar("resource_load", { "ruta": "res://no_existe.tres" }).get("ok", true) == false)
+
+        var r_nodo := _llamar("node_create", { "padre": "/root", "clase": "Node3D", "nombre": "EscenaGuardar" })
+        _llamar("node_create", { "padre": "/root/EscenaGuardar", "clase": "Label", "nombre": "Etiqueta" })
+        var r_save := _llamar("resource_save", { "ruta": "res://generado/guardado_test.tscn", "nodo": "/root/EscenaGuardar" })
+        _check("resource_save guarda .tscn y re-carga", r_save.get("ok", false) == true)
+        var r_re_load := _llamar("resource_load", { "ruta": "res://generado/guardado_test.tscn", "tipo": "PackedScene" })
+        _check("resource_load del .tscn guardado con tipo esperado", r_re_load.get("ok", false) == true)
+        _llamar("node_delete", { "ruta": "/root/EscenaGuardar" })
+
+        var r_set := _llamar("project_settings_set", { "clave": "unbound/test/valor", "valor": 42.5 })
+        _check("project_settings_set roundtrip", r_set.get("ok", false) == true
+                and float(r_set.get("evidencia", {}).get("valor", 0.0)) == 42.5)
+        var r_get := _llamar("project_settings_get", { "clave": "unbound/test/valor" })
+        _check("project_settings_get devuelve lo puesto", float(r_get.get("evidencia", {}).get("valor", 0.0)) == 42.5)
+        _check("project_settings_get de clave inexistente falla",
+                _llamar("project_settings_get", { "clave": "unbound/no/existe" }).get("ok", true) == false)
+
+
+func _pruebas_partida() -> void:
+        print("-- game_run / game_input / game_errors / game_capture / run_headless_test / game_stop")
+        _check("game_stop sin partida falla", _llamar("game_stop").get("ok", true) == false)
+        var r_run := _llamar("game_run", { "escena": "res://tests/data/escena_minima.tscn" })
+        _check("game_run arranca la escena", r_run.get("ok", false) == true)
+        var ruta_instancia := String(r_run.get("evidencia", {}).get("ruta_instancia", ""))
+        _check("game_run con partida ya en marcha falla",
+                _llamar("game_run", { "escena": "res://tests/data/escena_minima.tscn" }).get("ok", true) == false)
+
+        var r_input := await _llamar_async("game_input", {
+                "accion": "mover_izquierda",
+                "params": { "presionado": true },
+                "cambio_esperado": { "ruta": ruta_instancia, "propiedad": "accion_recibida", "valor": true },
+        })
+        _check("game_input con cambio_esperado verificado por el motor", r_input.get("ok", false) == true
+                and r_input.get("evidencia", {}).get("cambio_verificado", {}).get("valor", false) == true)
+        var r_input_mal := await _llamar_async("game_input", {
+                "accion": "mover_izquierda",
+                "cambio_esperado": { "ruta": ruta_instancia, "propiedad": "accion_recibida", "valor": false },
+        })
+        _check("game_input detecta cuando el estado NO cambia como se espera", r_input_mal.get("ok", true) == false)
+
+        var r_cap := _llamar("game_capture")
+        _check("game_capture en headless responde honesto (sin render)", r_cap.get("ok", true) == false
+                and String(r_cap.get("error", "")).contains("headless"))
+
+        var r_stop := _llamar("game_stop")
+        _check("game_stop detiene la partida", r_stop.get("ok", false) == true)
+        _check("game_stop repetido falla", _llamar("game_stop").get("ok", true) == false)
+
+        var r_test := await _llamar_async("run_headless_test", { "escena": "res://tests/data/escena_minima.tscn", "segundos": 1.0 })
+        _check("run_headless_test corre 1s sin errores", r_test.get("ok", false) == true)
+        _check("run_headless_test devuelve frames y fps",
+                int(r_test.get("evidencia", {}).get("frames", -1)) > 0)
+
+        var r_err := _llamar("game_errors")
+        _check("game_errors responde siempre (aunque el diario tenga entradas)",
+                r_err.get("ok", false) == true and int(r_err.get("evidencia", {}).get("total", -1)) >= 0)
+
+
+func _pruebas_hash() -> void:
+        print("-- hash_estado cambia si y solo si la acción modificó el proyecto")
+        var h1 := String(_llamar("ping").get("hash_estado", ""))
+        var h2 := String(_llamar("game_errors").get("hash_estado", ""))
+        _check("dos lecturas consecutivas dan el mismo hash", h1 != "" and h1 == h2)
+        var r_nodo := _llamar("node_create", { "padre": "/root", "clase": "Node", "nombre": "PruebaHash" })
+        var h3 := String(r_nodo.get("hash_estado", ""))
+        _check("node_create cambia el hash", h3 != h1)
+        var h4 := String(_llamar("ping").get("hash_estado", ""))
+        _check("el hash se mantiene tras la mutación", h4 == h3)
+        _llamar("node_delete", { "ruta": "/root/PruebaHash" })

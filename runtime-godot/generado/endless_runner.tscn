@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://generado/juego.gd" id="1_lo1jv"]
+
+[node name="JuegoRunner" type="Node3D" unique_id=1202265270]
+script = ExtResource("1_lo1jv")

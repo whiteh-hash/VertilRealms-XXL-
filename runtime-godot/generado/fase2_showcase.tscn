@@ -1,0 +1,129 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://generado/showcase_coin.tres" id="1_ct46q"]
+[ext_resource type="Script" path="res://addons/unbound/modules/camera_rig.gd" id="2_qgawb"]
+[ext_resource type="Script" path="res://addons/unbound/modules/stat_bag.gd" id="3_of1ie"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_ejcws"]
+size = Vector3(8, 0.4, 40)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rhvrp"]
+albedo_color = Color(0.15, 0.85, 0.95, 1)
+metallic = 0.7
+roughness = 0.2
+emission_enabled = true
+emission = Color(0.1, 0.7, 0.9, 1)
+emission_energy_multiplier = 1.2
+
+[sub_resource type="BoxMesh" id="BoxMesh_rvoh8"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_x2ot8"]
+size = Vector3(0.15, 0.15, 0.15)
+
+[sub_resource type="AudioStreamGenerator" id="AudioStreamGenerator_w5y7k"]
+mix_rate = 22050.0
+buffer_length = 0.2
+
+[sub_resource type="SphereMesh" id="SphereMesh_5yheh"]
+
+[sub_resource type="Animation" id="Animation_d4cvu"]
+length = 1.2
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:rotation_degrees")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1.2),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(0, 0, 0), Vector3(0, 360, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_00h7j"]
+_data = {
+&"float_spin": SubResource("Animation_d4cvu")
+}
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_5njrt"]
+
+[sub_resource type="Sky" id="Sky_hb3qp"]
+sky_material = SubResource("ProceduralSkyMaterial_5njrt")
+
+[sub_resource type="Environment" id="Environment_x6x4e"]
+background_mode = 2
+sky = SubResource("Sky_hb3qp")
+ambient_light_energy = 0.6
+tonemap_mode = 3
+glow_enabled = true
+fog_enabled = true
+
+[node name="Fase2Showcase" type="Node3D" unique_id=609584432]
+
+[node name="TrackFloor" type="MeshInstance3D" parent="." unique_id=123599643]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+mesh = SubResource("BoxMesh_ejcws")
+
+[node name="RunnerCube" type="MeshInstance3D" parent="." unique_id=904051823]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+material_override = SubResource("StandardMaterial3D_rhvrp")
+mesh = SubResource("BoxMesh_rvoh8")
+
+[node name="BoostTrail" type="CPUParticles3D" parent="RunnerCube" unique_id=1899347884]
+amount = 20
+mesh = SubResource("BoxMesh_x2ot8")
+
+[node name="EngineLoop3D" type="AudioStreamPlayer3D" parent="RunnerCube" unique_id=1080346291]
+stream = SubResource("AudioStreamGenerator_w5y7k")
+bus = &"SFX"
+
+[node name="EnergyOrb" type="MeshInstance3D" parent="." unique_id=987580140]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -5)
+material_override = ExtResource("1_ct46q")
+visibility_range_end = 60.0
+visibility_range_end_margin = 2.0
+visibility_range_fade_mode = 1
+mesh = SubResource("SphereMesh_5yheh")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="EnergyOrb" unique_id=759644427]
+libraries/ = SubResource("AnimationLibrary_00h7j")
+
+[node name="WorldEnv" type="WorldEnvironment" parent="." unique_id=1285508962]
+environment = SubResource("Environment_x6x4e")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="." unique_id=2122350765]
+transform = Transform3D(0.90630776, -0.3237444, 0.2716538, 0, 0.64278764, 0.76604444, -0.42261827, -0.69427204, 0.5825634, 0, 0, 0)
+light_energy = 1.3
+shadow_enabled = true
+shadow_bias = 0.05
+
+[node name="FollowCam" type="Node" parent="." unique_id=306331640]
+script = ExtResource("2_qgawb")
+
+[node name="Camera3D" type="Camera3D" parent="FollowCam" unique_id=1156391595]
+transform = Transform3D(1, 0, 0, 0, 0.89766765, 0.44067314, 0, -0.44067314, 0.89766765, 0, 4.1, 5.5)
+current = true
+fov = 70.0
+
+[node name="RunnerStats" type="Node" parent="." unique_id=430518821]
+script = ExtResource("3_of1ie")
+
+[node name="Ui_Hud" type="CanvasLayer" parent="." unique_id=1822845553]
+layer = 10
+
+[node name="HudMargin" type="MarginContainer" parent="Ui_Hud" unique_id=390331242]
+anchors_preset = 10
+anchor_right = 1.0
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 20
+
+[node name="HudItems" type="HBoxContainer" parent="Ui_Hud/HudMargin" unique_id=26591369]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Hud_coins" type="Label" parent="Ui_Hud/HudMargin/HudItems" unique_id=1875045349]
+layout_mode = 2
+text = "Orbs: 0"

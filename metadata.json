@@ -1,0 +1,6 @@
+{
+  "name": "VertilRealms",
+  "description": "VertilRealms — Mobile game creation studio on Android embedding Godot 4.8 with a Kotlin-to-GDScript bridge.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

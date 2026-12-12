@@ -1,0 +1,238 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/unbound/modules/world_streaming.gd" id="1_knsvc"]
+[ext_resource type="Script" path="res://addons/unbound/modules/node_pool.gd" id="2_swnkm"]
+[ext_resource type="Script" path="res://addons/unbound/modules/camera_rig.gd" id="3_4o008"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_ae6i1"]
+
+[sub_resource type="Sky" id="Sky_tfsr6"]
+sky_material = SubResource("ProceduralSkyMaterial_ae6i1")
+
+[sub_resource type="Environment" id="Environment_d7vq1"]
+background_mode = 2
+sky = SubResource("Sky_tfsr6")
+ambient_light_energy = 0.6
+tonemap_mode = 3
+fog_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_onqxd"]
+albedo_color = Color(0.14, 0.18, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_2mfik"]
+size = Vector2(20, 20)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_0ff18"]
+albedo_color = Color(0.14, 0.18, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ipyy0"]
+size = Vector2(20, 20)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_omy7k"]
+albedo_color = Color(0.14, 0.18, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_eibs2"]
+size = Vector2(20, 20)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_md42d"]
+albedo_color = Color(0.14, 0.18, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_3yans"]
+size = Vector2(20, 20)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7736m"]
+albedo_color = Color(0.14, 0.18, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_jyiye"]
+size = Vector2(20, 20)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_o1n3k"]
+albedo_color = Color(0.14, 0.18, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_yos6y"]
+size = Vector2(20, 20)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_403wp"]
+albedo_color = Color(0.14, 0.18, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_pr831"]
+size = Vector2(20, 20)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jvoei"]
+albedo_color = Color(0.14, 0.18, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_07280"]
+size = Vector2(20, 20)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_k16ig"]
+albedo_color = Color(0.14, 0.18, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_c4ggb"]
+size = Vector2(20, 20)
+
+[sub_resource type="BoxMesh" id="BoxMesh_m510j"]
+size = Vector3(0.8, 1.4, 0.8)
+
+[sub_resource type="MultiMesh" id="MultiMesh_7uuht"]
+transform_format = 1
+instance_count = 32
+mesh = SubResource("BoxMesh_m510j")
+
+[sub_resource type="BoxOccluder3D" id="BoxOccluder3D_bldx2"]
+size = Vector3(16, 6, 2)
+
+[node name="Fase3WorldShowcase" type="Node3D" unique_id=1289564911]
+
+[node name="SkyEnv" type="WorldEnvironment" parent="." unique_id=958370203]
+environment = SubResource("Environment_d7vq1")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=2131748964]
+light_energy = 1.2
+shadow_enabled = true
+shadow_bias = 0.05
+
+[node name="WorldStream" type="Node" parent="." unique_id=72444184]
+script = ExtResource("1_knsvc")
+
+[node name="Chunk_-1_-1" type="Node3D" parent="WorldStream" unique_id=811188910]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, -10)
+metadata/chunk_coord = Vector2i(-1, -1)
+metadata/chunk_seed = 1165510635
+metadata/biome_id = "obsidian_plains"
+
+[node name="Ground" type="MeshInstance3D" parent="WorldStream/Chunk_-1_-1" unique_id=1050411234]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.052397415, 0)
+material_override = SubResource("StandardMaterial3D_onqxd")
+mesh = SubResource("PlaneMesh_2mfik")
+
+[node name="Chunk_-1_0" type="Node3D" parent="WorldStream" unique_id=367906713]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, 10)
+metadata/chunk_coord = Vector2i(-1, 0)
+metadata/chunk_seed = 3679533181
+metadata/biome_id = "obsidian_plains"
+
+[node name="Ground" type="MeshInstance3D" parent="WorldStream/Chunk_-1_0" unique_id=363562648]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18324146, 0)
+material_override = SubResource("StandardMaterial3D_0ff18")
+mesh = SubResource("PlaneMesh_ipyy0")
+
+[node name="Chunk_-1_1" type="Node3D" parent="WorldStream" unique_id=430136466]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, 30)
+metadata/chunk_coord = Vector2i(-1, 1)
+metadata/chunk_seed = 3679533182
+metadata/biome_id = "obsidian_plains"
+
+[node name="Ground" type="MeshInstance3D" parent="WorldStream/Chunk_-1_1" unique_id=1329904069]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.12096083, 0)
+material_override = SubResource("StandardMaterial3D_omy7k")
+mesh = SubResource("PlaneMesh_eibs2")
+
+[node name="Chunk_0_-1" type="Node3D" parent="WorldStream" unique_id=1652359370]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, -10)
+metadata/chunk_coord = Vector2i(0, -1)
+metadata/chunk_seed = 3679650365
+metadata/biome_id = "obsidian_plains"
+
+[node name="Ground" type="MeshInstance3D" parent="WorldStream/Chunk_0_-1" unique_id=306032990]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.103814416, 0)
+material_override = SubResource("StandardMaterial3D_md42d")
+mesh = SubResource("PlaneMesh_3yans")
+
+[node name="Chunk_0_0" type="Node3D" parent="WorldStream" unique_id=125581954]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 10)
+metadata/chunk_coord = Vector2i(0, 0)
+metadata/chunk_seed = 1152708751
+metadata/biome_id = "obsidian_plains"
+
+[node name="Ground" type="MeshInstance3D" parent="WorldStream/Chunk_0_0" unique_id=1277430346]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05239737, 0)
+material_override = SubResource("StandardMaterial3D_7736m")
+mesh = SubResource("PlaneMesh_jyiye")
+
+[node name="Chunk_0_1" type="Node3D" parent="WorldStream" unique_id=1024384484]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 30)
+metadata/chunk_coord = Vector2i(0, 1)
+metadata/chunk_seed = 1152708752
+metadata/biome_id = "obsidian_plains"
+
+[node name="Ground" type="MeshInstance3D" parent="WorldStream/Chunk_0_1" unique_id=1857831893]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15968782, 0)
+material_override = SubResource("StandardMaterial3D_o1n3k")
+mesh = SubResource("PlaneMesh_yos6y")
+
+[node name="Chunk_1_-1" type="Node3D" parent="WorldStream" unique_id=1438933665]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0, -10)
+metadata/chunk_coord = Vector2i(1, -1)
+metadata/chunk_seed = 3679686302
+metadata/biome_id = "obsidian_plains"
+
+[node name="Ground" type="MeshInstance3D" parent="WorldStream/Chunk_1_-1" unique_id=132722434]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.09076842, 0)
+material_override = SubResource("StandardMaterial3D_403wp")
+mesh = SubResource("PlaneMesh_pr831")
+
+[node name="Chunk_1_0" type="Node3D" parent="WorldStream" unique_id=2069017813]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0, 10)
+metadata/chunk_coord = Vector2i(1, 0)
+metadata/chunk_seed = 1152709840
+metadata/biome_id = "obsidian_plains"
+
+[node name="Ground" type="MeshInstance3D" parent="WorldStream/Chunk_1_0" unique_id=1113804285]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.121418156, 0)
+material_override = SubResource("StandardMaterial3D_jvoei")
+mesh = SubResource("PlaneMesh_07280")
+
+[node name="Chunk_1_1" type="Node3D" parent="WorldStream" unique_id=291266011]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0, 30)
+metadata/chunk_coord = Vector2i(1, 1)
+metadata/chunk_seed = 1152709841
+metadata/biome_id = "obsidian_plains"
+
+[node name="Ground" type="MeshInstance3D" parent="WorldStream/Chunk_1_1" unique_id=1858214904]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.30230498, 0)
+material_override = SubResource("StandardMaterial3D_k16ig")
+mesh = SubResource("PlaneMesh_c4ggb")
+
+[node name="PillarsBatch" type="MultiMeshInstance3D" parent="." unique_id=1794928913]
+multimesh = SubResource("MultiMesh_7uuht")
+
+[node name="HorizonOccluder" type="OccluderInstance3D" parent="." unique_id=11253028]
+occluder = SubResource("BoxOccluder3D_bldx2")
+
+[node name="FxPool" type="Node" parent="." unique_id=2105071396]
+script = ExtResource("2_swnkm")
+
+[node name="PoolItem_0" type="Node3D" parent="FxPool" unique_id=439275768]
+visible = false
+
+[node name="PoolItem_1" type="Node3D" parent="FxPool" unique_id=199908299]
+visible = false
+
+[node name="PoolItem_2" type="Node3D" parent="FxPool" unique_id=439980008]
+visible = false
+
+[node name="PoolItem_3" type="Node3D" parent="FxPool" unique_id=882387248]
+visible = false
+
+[node name="PoolItem_4" type="Node3D" parent="FxPool" unique_id=2111455358]
+visible = false
+
+[node name="PoolItem_5" type="Node3D" parent="FxPool" unique_id=106136943]
+visible = false
+
+[node name="WorldCam" type="Node" parent="." unique_id=574645460]
+script = ExtResource("3_4o008")
+
+[node name="Camera3D" type="Camera3D" parent="WorldCam" unique_id=1834556958]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 14, 22)
+current = true
+fov = 70.0
