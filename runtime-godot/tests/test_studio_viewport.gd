@@ -148,12 +148,15 @@ func _run_all() -> void:
 		"delta_yaw=%.3f" % absf(yaw_after_h - yaw_start))
 
 	for i in range(12):
-		_send_drag(principal, 0, Vector2(1280.0, 300.0 + (i + 1) * 85.0), Vector2(0.0, 85.0))
+		_send_drag(principal, 0, Vector2(1280.0, 300.0 + (i + 1) * 35.0), Vector2(0.0, 35.0))
 	var pitch_after_v := float(principal._desired_pitch)
 	principal._actualizar_transform_camara(1.0)
-	_check("1 dedo — Orbit vertical permite cruzar polos (>180°) sin gimbal lock",
-		absf(pitch_after_v - pitch_start) > PI and cam.global_transform.basis.is_finite(),
-		"delta_pitch=%.3f" % absf(pitch_after_v - pitch_start))
+	_check("1 dedo — Orbit vertical cubre rango elevado sin gimbal lock ni inversión del horizonte",
+		absf(pitch_after_v - pitch_start) > 0.8
+		and absf(pitch_after_v) <= float(principal.MAX_ORBIT_PITCH) + 0.001
+		and cam.global_transform.basis.is_finite()
+		and cam.global_transform.basis.y.y > 0.0,
+		"delta_pitch=%.3f pitch=%.3f up_y=%.3f" % [absf(pitch_after_v - pitch_start), pitch_after_v, cam.global_transform.basis.y.y])
 
 	# Verificar que eventos de ratón emulados (device = -1) son ignorados durante toque activo
 	var yaw_before_emulated := float(principal._desired_yaw)

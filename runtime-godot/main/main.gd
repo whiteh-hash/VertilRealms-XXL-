@@ -15,6 +15,9 @@ const STUDIO_CAM_NAME := "StudioOrbitCamera"
 
 const DEFAULT_YAW := 0.65
 const DEFAULT_PITCH := -0.44
+const MIN_ORBIT_PITCH := -1.48
+const MAX_ORBIT_PITCH := 1.48
+const MAX_TERRAIN_ORBIT_PITCH := 0.35
 const DEFAULT_DISTANCE := 12.0
 const DEFAULT_MIN_ORBIT_DISTANCE := 0.25
 const DEFAULT_MAX_ORBIT_DISTANCE := 10000.0
@@ -258,12 +261,31 @@ func _process(delta: float) -> void:
 
 
 func _calcular_base_orbita(yaw_val: float, pitch_val: float) -> Basis:
-	return (Basis(Vector3.UP, yaw_val) * Basis(Vector3.RIGHT, pitch_val)).orthonormalized()
+	var clamped_pitch := clampf(pitch_val, MIN_ORBIT_PITCH, MAX_ORBIT_PITCH)
+	return (Basis(Vector3.UP, yaw_val) * Basis(Vector3.RIGHT, clamped_pitch)).orthonormalized()
+
+
+func _obtener_streamer_activo() -> Node:
+	if not is_inside_tree() or get_tree() == null:
+		return null
+	var sandbox := get_tree().root.get_node_or_null(NodePath("VertilSandbox"))
+	if sandbox != null:
+		var ws_sb := _encontrar_world_streaming(sandbox)
+		if ws_sb != null:
+			return ws_sb
+	return _encontrar_world_streaming(get_tree().root)
+
+
+func _limitar_pitch(pitch_val: float, ws: Node) -> float:
+	var max_p := MAX_TERRAIN_ORBIT_PITCH if ws != null else MAX_ORBIT_PITCH
+	return clampf(pitch_val, MIN_ORBIT_PITCH, max_p)
 
 
 func _actualizar_transform_camara(factor: float) -> void:
 	if _studio_cam == null or not is_instance_valid(_studio_cam):
 		return
+	var ws := _obtener_streamer_activo()
+	_desired_pitch = _limitar_pitch(_desired_pitch, ws)
 	if factor >= 0.999:
 		_target = _desired_target
 		_yaw = _desired_yaw
@@ -272,11 +294,22 @@ func _actualizar_transform_camara(factor: float) -> void:
 	else:
 		_target = _target.lerp(_desired_target, factor)
 		_yaw = _yaw + wrapf(_desired_yaw - _yaw, -PI, PI) * factor
-		_pitch = _pitch + wrapf(_desired_pitch - _pitch, -PI, PI) * factor
+		_pitch = lerpf(_pitch, _desired_pitch, factor)
 		_distance = lerpf(_distance, _desired_distance, factor)
+	_pitch = _limitar_pitch(_pitch, ws)
 
 	var cam_basis := _calcular_base_orbita(_yaw, _pitch)
 	var cam_pos := _target + cam_basis.z * _distance
+	if ws != null and ws.has_method("sample_height"):
+		var min_cam_y := float(ws.call("sample_height", cam_pos.x, cam_pos.z)) + 0.85
+		if cam_pos.y < min_cam_y:
+			cam_pos.y = min_cam_y
+			var look_dir := _target - cam_pos
+			if look_dir.length_squared() > 0.0001:
+				var look_n := look_dir.normalized()
+				if absf(look_n.dot(Vector3.UP)) < 0.995:
+					cam_basis = Basis.looking_at(look_n, Vector3.UP).orthonormalized()
+
 	_studio_cam.global_transform = Transform3D(cam_basis, cam_pos)
 	_studio_cam.far = clampf(maxf(4000.0, _distance * 6.0), 4000.0, 32000.0)
 	_studio_cam.near = clampf(_distance * 0.02, 0.002, 2.5)
@@ -554,7 +587,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _aplicar_orbita(rel: Vector2) -> void:
 	_desired_yaw -= rel.x * 0.0072
-	_desired_pitch -= rel.y * 0.0065
+	var ws := _obtener_streamer_activo()
+	var next_pitch := _limitar_pitch(_desired_pitch - rel.y * 0.0065, ws)
+	if ws != null and ws.has_method("sample_height") and next_pitch > _desired_pitch:
+		var cand_basis := _calcular_base_orbita(_desired_yaw, next_pitch)
+		var cand_pos := _desired_target + cand_basis.z * _desired_distance
+		var min_cam_y := float(ws.call("sample_height", cand_pos.x, cand_pos.z)) + 0.85
+		if cand_pos.y < min_cam_y:
+			return
+	_desired_pitch = next_pitch
 
 
 func _aplicar_zoom_ratio(ratio: float) -> void:
@@ -600,10 +641,16 @@ func _aplicar_panorama_world_streaming(ws: Node, force_snap: bool) -> void:
 		ground_h = float(ws.call("sample_height", 0.0, 0.0))
 	_desired_target = Vector3(0.0, ground_h + 2.4, 0.0)
 	_desired_yaw = DEFAULT_YAW
-	_desired_pitch = -0.24
+	_desired_pitch = -0.28
 	_desired_distance = 28.0
 	_min_orbit_distance = 1.5
 	_max_orbit_distance = 600.0
+	if ws != null and ws.has_method("sample_height"):
+		var cam_basis := _calcular_base_orbita(_desired_yaw, _desired_pitch)
+		var cam_pos := _desired_target + cam_basis.z * _desired_distance
+		var ground_cam := float(ws.call("sample_height", cam_pos.x, cam_pos.z))
+		if cam_pos.y < ground_cam + 3.5:
+			_desired_pitch = -0.40
 	if force_snap:
 		_actualizar_transform_camara(1.0)
 
@@ -691,7 +738,7 @@ func ejecutar_comando_camara(args: Dictionary) -> Dictionary:
 			_auto_frame_enabled = false
 			_user_took_camera_control = true
 			_desired_yaw += float(args.get("dyaw", 0.4))
-			_desired_pitch += float(args.get("dpitch", 0.0))
+			_desired_pitch = _limitar_pitch(_desired_pitch + float(args.get("dpitch", 0.0)), _obtener_streamer_activo())
 		"zoom":
 			_auto_frame_enabled = false
 			_user_took_camera_control = true

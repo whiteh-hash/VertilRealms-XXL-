@@ -122,6 +122,7 @@ static func _resolve_or_create_streamer(bridge: Node, args: Dictionary, create_i
 	if parent == null:
 		return { "ok": false, "error": "El nodo padre no existe: %s" % parent_path }
 
+	var has_explicit_name := String(args.get("nombre", "")).strip_edges() != ""
 	var name_str := String(args.get("nombre", "WorldStreaming")).strip_edges()
 	if name_str == "":
 		name_str = "WorldStreaming"
@@ -129,6 +130,10 @@ static func _resolve_or_create_streamer(bridge: Node, args: Dictionary, create_i
 	var existing := parent.get_node_or_null(NodePath(name_str))
 	if existing != null and existing.has_method("configure_streaming"):
 		return { "ok": true, "node": existing }
+	if not has_explicit_name:
+		var any_existing := _find_streamer_under(parent)
+		if any_existing != null and any_existing.has_method("configure_streaming"):
+			return { "ok": true, "node": any_existing }
 	if not create_if_missing:
 		return { "ok": false, "error": "No se encontró UnboundWorldStreaming '%s' en %s" % [name_str, parent_path] }
 
@@ -219,10 +224,14 @@ static func _t_entity_density_define(bridge: Node, args: Dictionary) -> Dictiona
 static func _find_streamer_under(node: Node) -> Node:
 	if node.has_method("sample_height"):
 		return node
+	var fallback: Node = null
 	for c in node.get_children():
 		if c.has_method("sample_height"):
-			return c
-	return null
+			if c.has_method("get_loaded_coord_strings") and not (c.call("get_loaded_coord_strings") as Array).is_empty():
+				return c
+			if fallback == null:
+				fallback = c
+	return fallback
 
 
 static func _t_multimesh_populate(bridge: Node, args: Dictionary) -> Dictionary:

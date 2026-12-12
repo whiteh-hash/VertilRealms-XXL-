@@ -13,7 +13,7 @@ var max_chunks_per_step: int = 4
 var target_node_path: NodePath = NodePath("")
 var auto_step: bool = false
 var create_ground_mesh: bool = true
-var ground_subdivisions: int = 8
+var ground_subdivisions: int = 12
 
 var world_seed: int = 1337
 var noise_frequency: float = 0.025
@@ -72,6 +72,17 @@ func set_seed(seed_value: Variant, frequency: float = 0.025, amplitude: float = 
 
 func sample_height(world_x: float, world_z: float) -> float:
         return _noise.get_noise_2d(world_x, world_z) * height_amplitude
+
+
+func sample_normal(world_x: float, world_z: float) -> Vector3:
+        var eps := 0.35
+        var h_l := sample_height(world_x - eps, world_z)
+        var h_r := sample_height(world_x + eps, world_z)
+        var h_d := sample_height(world_x, world_z - eps)
+        var h_u := sample_height(world_x, world_z + eps)
+        var tangent_x := Vector3(eps * 2.0, h_r - h_l, 0.0)
+        var tangent_z := Vector3(0.0, h_u - h_d, eps * 2.0)
+        return tangent_z.cross(tangent_x).normalized()
 
 
 func configure_streaming(cfg: Dictionary) -> Dictionary:
@@ -262,12 +273,14 @@ func _build_terrain_chunk_mesh(center_x: float, center_z: float, subdivs: int = 
 
         var grid_verts: Array = []
         var grid_cols: Array = []
+        var grid_norms: Array = []
         var dominant_roughness := 0.88
         var dominant_metallic := 0.0
 
         for iz in range(subdivs + 1):
                 var row_v: Array = []
                 var row_c: Array = []
+                var row_n: Array = []
                 var tz := float(iz) / float(subdivs)
                 var lz := -half + tz * chunk_size
                 var wz := center_z + lz
@@ -276,6 +289,7 @@ func _build_terrain_chunk_mesh(center_x: float, center_z: float, subdivs: int = 
                         var lx := -half + tx * chunk_size
                         var wx := center_x + lx
                         var vy := sample_height(wx, wz)
+                        var wn := sample_normal(wx, wz)
                         var b := sample_biome_for_height(vy)
                         var base_col := Color(0.20, 0.36, 0.22, 1.0)
                         if not b.is_empty():
@@ -292,8 +306,10 @@ func _build_terrain_chunk_mesh(center_x: float, center_z: float, subdivs: int = 
                         )
                         row_v.append(Vector3(lx, vy, lz))
                         row_c.append(vcol)
+                        row_n.append(wn)
                 grid_verts.append(row_v)
                 grid_cols.append(row_c)
+                grid_norms.append(row_n)
 
         for iz in range(subdivs):
                 for ix in range(subdivs):
@@ -307,32 +323,93 @@ func _build_terrain_chunk_mesh(center_x: float, center_z: float, subdivs: int = 
                         var c01: Color = grid_cols[iz + 1][ix]
                         var c11: Color = grid_cols[iz + 1][ix + 1]
 
+                        var n00: Vector3 = grid_norms[iz][ix]
+                        var n10: Vector3 = grid_norms[iz][ix + 1]
+                        var n01: Vector3 = grid_norms[iz + 1][ix]
+                        var n11: Vector3 = grid_norms[iz + 1][ix + 1]
+
+                        st.set_normal(n00)
                         st.set_color(c00)
                         st.set_uv(Vector2(float(ix) / subdivs, float(iz) / subdivs))
                         st.add_vertex(v00)
+                        st.set_normal(n10)
                         st.set_color(c10)
                         st.set_uv(Vector2(float(ix + 1) / subdivs, float(iz) / subdivs))
                         st.add_vertex(v10)
+                        st.set_normal(n11)
                         st.set_color(c11)
                         st.set_uv(Vector2(float(ix + 1) / subdivs, float(iz + 1) / subdivs))
                         st.add_vertex(v11)
 
+                        st.set_normal(n00)
                         st.set_color(c00)
                         st.set_uv(Vector2(float(ix) / subdivs, float(iz) / subdivs))
                         st.add_vertex(v00)
+                        st.set_normal(n11)
                         st.set_color(c11)
                         st.set_uv(Vector2(float(ix + 1) / subdivs, float(iz + 1) / subdivs))
                         st.add_vertex(v11)
+                        st.set_normal(n01)
                         st.set_color(c01)
                         st.set_uv(Vector2(float(ix) / subdivs, float(iz + 1) / subdivs))
                         st.add_vertex(v01)
 
-        st.generate_normals()
         return {
                 "mesh": st.commit(),
                 "roughness": dominant_roughness,
                 "metallic": dominant_metallic,
         }
+
+
+func _create_terrain_shader_material(roughness_val: float, metallic_val: float) -> ShaderMaterial:
+        var sh := Shader.new()
+        sh.code = """shader_type spatial;
+render_mode cull_back;
+
+uniform float base_roughness = 0.88;
+uniform float base_metallic = 0.0;
+
+varying vec3 v_world_pos;
+varying vec3 v_world_normal;
+
+float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.5);
+        return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+void vertex() {
+        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+        v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+        float macro_n = vnoise(v_world_pos.xz * 0.14);
+        float micro_n = vnoise(v_world_pos.xz * 1.45);
+        float detail = mix(macro_n, micro_n, 0.42);
+        vec3 base_albedo = COLOR.rgb * (0.86 + detail * 0.28);
+        float slope = 1.0 - clamp(v_world_normal.y, 0.0, 1.0);
+        float cliff_mask = smoothstep(0.16, 0.48, slope);
+        vec3 earth_rock = mix(vec3(0.28, 0.25, 0.21), vec3(0.40, 0.37, 0.32), micro_n);
+        ALBEDO = mix(base_albedo, earth_rock, cliff_mask * 0.72);
+        ROUGHNESS = clamp(base_roughness + (micro_n - 0.5) * 0.10 - cliff_mask * 0.06, 0.45, 0.98);
+        METALLIC = base_metallic;
+        SPECULAR = 0.24;
+}
+"""
+        var sm := ShaderMaterial.new()
+        sm.shader = sh
+        sm.set_shader_parameter("base_roughness", roughness_val)
+        sm.set_shader_parameter("base_metallic", metallic_val)
+        return sm
 
 
 func _create_chunk_node(coord: Vector2i) -> Node3D:
@@ -354,11 +431,10 @@ func _create_chunk_node(coord: Vector2i) -> Node3D:
                 mi.name = "Ground"
                 var built := _build_terrain_chunk_mesh(center_x, center_z, maxi(ground_subdivisions, 4))
                 mi.mesh = built["mesh"] as ArrayMesh
-                var mat := StandardMaterial3D.new()
-                mat.vertex_color_use_as_albedo = true
-                mat.roughness = float(built.get("roughness", 0.88))
-                mat.metallic = float(built.get("metallic", 0.0))
-                mi.material_override = mat
+                mi.material_override = _create_terrain_shader_material(
+                        float(built.get("roughness", 0.88)),
+                        float(built.get("metallic", 0.0))
+                )
                 chunk.add_child(mi)
 
         # Decoración procedural por reglas de densidad (entity_density_define).

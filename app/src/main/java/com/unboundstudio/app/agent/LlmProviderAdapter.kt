@@ -213,6 +213,9 @@ class LlmProviderClient(
         val body = JSONObject()
             .put("model", config.model.trim())
             .put("messages", msgArray)
+        if (config.provider == LlmProviderType.OPENROUTER) {
+            body.put("max_tokens", 3072)
+        }
         if (tools.isNotEmpty()) {
             val toolsArr = JSONArray()
             tools.forEach { tool ->
