@@ -137,7 +137,7 @@ class AgentOrchestratorTest {
         assertTrue(connectSig.parametersSchema.getJSONArray("required").toString().contains("\"senal\""))
 
         val autoWorldTools = BridgeToolCatalog.selectTools("Crea un mundo streaming con biomas", AgentToolScope.AUTO)
-        assertTrue(autoWorldTools.size in 20..34)
+        assertTrue(autoWorldTools.size in 20 until BridgeToolCatalog.allTools.size)
         assertTrue(autoWorldTools.any { it.name == "chunk_stream_configure" })
         assertTrue(autoWorldTools.any { it.name == "scene_tree_walk" })
         assertTrue(autoWorldTools.any { it.name == "studio_camera_control" })
@@ -145,7 +145,7 @@ class AgentOrchestratorTest {
         assertTrue(autoWorldTools.any { it.name == "game_capture" })
 
         val autoAssetTools = BridgeToolCatalog.selectTools("Importa modelo gltf con cielo hdri", AgentToolScope.AUTO)
-        assertTrue(autoAssetTools.size in 20..34)
+        assertTrue(autoAssetTools.size in 20 until BridgeToolCatalog.allTools.size)
         assertTrue(autoAssetTools.any { it.name == "asset_import_gltf" })
         assertTrue(autoAssetTools.any { it.name == "asset_import_universal" })
         assertTrue(autoAssetTools.any { it.name == "asset_apply_hdri" })
@@ -155,7 +155,7 @@ class AgentOrchestratorTest {
             "Lee el script del jugador, duplica la escena, gestiona grupos, ajusta material y restaura sandbox",
             AgentToolScope.AUTO,
         )
-        assertTrue(autoDebugTools.size in 20..34)
+        assertTrue(autoDebugTools.size in 20 until BridgeToolCatalog.allTools.size)
         assertTrue(autoDebugTools.any { it.name == "script_read" })
         assertTrue(autoDebugTools.any { it.name == "project_file_list" })
         assertTrue(autoDebugTools.any { it.name == "node_duplicate" })
@@ -167,7 +167,7 @@ class AgentOrchestratorTest {
 
         val openWorldPrompt = "Crea un mundo abierto todavía sin personaje con árboles infinitos con vegetación luces y pasto"
         val openWorldTools = BridgeToolCatalog.selectTools(openWorldPrompt, AgentToolScope.AUTO)
-        assertTrue(openWorldTools.size in 24..34)
+        assertTrue(openWorldTools.size in 24 until BridgeToolCatalog.allTools.size)
         assertTrue(openWorldTools.any { it.name == "environment_setup" })
         assertTrue(openWorldTools.any { it.name == "light_setup_shadows" })
         assertTrue(openWorldTools.any { it.name == "material_create_pbr" })

@@ -325,16 +325,13 @@ static func _apply_material_to_tree(node: Node, mat: Material, has_sidx: bool, s
 
 static func _t_material_assign_mesh(bridge: Node, args: Dictionary) -> Dictionary:
     var node_path := String(args.get("nodo", args.get("mesh", ""))).strip_edges()
-    var geom := bridge.get_tree().root.get_node_or_null(NodePath(node_path)) as GeometryInstance3D
-    var mesh_obj: Mesh = null
-    if geom == null and node_path != "":
-        # El objetivo puede ser una Mesh en caché (res_mem://) en lugar de un nodo del árbol.
-        var res_obj: Resource = bridge.call("_resolver_recurso_o_cache", node_path)
-        if res_obj is Mesh:
-            mesh_obj = res_obj as Mesh
-        elif res_obj != null:
-            return _err("'%s' es un recurso %s, no un nodo GeometryInstance3D ni una Mesh; pasa la ruta del nodo o el id res_mem:// de una malla" % [node_path, res_obj.get_class()])
-
+    var target_node: Node = bridge.call("_resolver_nodo", node_path) as Node if node_path != "" else null
+    var target_res: Resource = null
+    if target_node == null and node_path != "":
+        # El objetivo puede ser una Mesh o PrimitiveMesh en caché (res_mem://) en lugar de un nodo del árbol.
+        target_res = bridge.call("_resolver_recurso_o_cache", node_path) as Resource
+        if target_res != null and not (target_res is Mesh):
+            return _err("'%s' es un recurso %s, no un nodo GeometryInstance3D ni una Mesh; pasa la ruta del nodo o el id res_mem:// de una malla" % [node_path, target_res.get_class()])
 
     var mat: Material = null
     var mat_arg: Variant = args.get("material", null)
@@ -383,26 +380,9 @@ static func _t_material_assign_mesh(bridge: Node, args: Dictionary) -> Dictionar
     if mat == null:
         return _err("No se pudo resolver ni crear el Material a asignar. Crea primero el material con material_create_pbr (devuelve id res_mem://) o resource_create%s" % bridge.call("_listar_ids_cache", 12))
 
-    if mesh_obj != null:
-        # Material a nivel de malla: afecta a todas las instancias que usen esta Mesh.
-        mesh_obj.surface_set_material(0, mat)
-        if mesh_obj.surface_get_material(0) != mat:
-            return _err("verify falló: surface_set_material no coincidió en %s" % node_path)
-        var instancias := _asignar_a_instancias_de_malla(bridge.get_tree().root, mesh_obj, mat)
-        return _ok({
-            "objetivo": node_path,
-            "modo": "recurso_malla",
-            "mesh_class": mesh_obj.get_class(),
-            "material_class": mat.get_class(),
-            "instancias_actualizadas": instancias,
-        })
-
-    if geom == null:
-        return _err("El nodo GeometryInstance3D no existe: %s. Usa la ruta real del nodo (ej. /root/VertilSandbox/GroundMesh) o el id res_mem:// de una Mesh creada con resource_create%s" % [node_path, bridge.call("_listar_ids_cache", 12)])
-
     var has_sidx := args.has("surface_idx")
     var sidx := int(args.get("surface_idx", 0))
-    var target_node: Node = bridge.call("_resolver_nodo", node_path) as Node
+
     if target_node != null:
         if target_node is GeometryInstance3D:
             var geom := target_node as GeometryInstance3D
@@ -428,29 +408,40 @@ static func _t_material_assign_mesh(bridge: Node, args: Dictionary) -> Dictionar
             })
         return _err("El nodo %s (%s) no es GeometryInstance3D ni contiene mallas hijas" % [node_path, target_node.get_class()])
 
-    var target_res := bridge.call("_resolver_recurso_o_cache", node_path) as Resource
-    if target_res is PrimitiveMesh:
+    if target_res is PrimitiveMesh and not has_sidx:
         var pm := target_res as PrimitiveMesh
         pm.material = mat
         if pm.material != mat:
             return _err("verify falló: PrimitiveMesh.material no coincide")
+        var pm_instancias := _asignar_a_instancias_de_malla(bridge.get_tree().root, pm, mat)
         return _ok({
+            "objetivo": node_path,
             "recurso": node_path,
+            "modo": "recurso_malla",
+            "mesh_class": pm.get_class(),
             "material_class": mat.get_class(),
+            "instancias_actualizadas": pm_instancias,
         })
+
     if target_res is Mesh:
         var m := target_res as Mesh
-        if m.get_surface_count() > sidx and sidx >= 0:
-            m.surface_set_material(sidx, mat)
-            if m.surface_get_material(sidx) != mat:
-                return _err("verify falló: Mesh surface material no coincide")
+        var surface_target := sidx if has_sidx else 0
+        if m.get_surface_count() > surface_target and surface_target >= 0:
+            m.surface_set_material(surface_target, mat)
+            if m.surface_get_material(surface_target) != mat:
+                return _err("verify falló: surface_set_material no coincidió en %s" % node_path)
+            var instancias := _asignar_a_instancias_de_malla(bridge.get_tree().root, m, mat)
             return _ok({
+                "objetivo": node_path,
                 "recurso": node_path,
-                "surface_idx": sidx,
+                "surface_idx": surface_target,
+                "modo": "recurso_malla",
+                "mesh_class": m.get_class(),
                 "material_class": mat.get_class(),
+                "instancias_actualizadas": instancias,
             })
 
-    return _err("El nodo GeometryInstance3D no existe: %s" % node_path)
+    return _err("El nodo GeometryInstance3D no existe: %s. Usa la ruta real del nodo (ej. /root/VertilSandbox/GroundMesh) o el id res_mem:// de una Mesh creada con resource_create%s" % [node_path, bridge.call("_listar_ids_cache", 12)])
 
 
 static func _asignar_a_instancias_de_malla(nodo: Node, mesh_obj: Mesh, mat: Material) -> int:

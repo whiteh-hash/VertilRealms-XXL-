@@ -1,165 +1,208 @@
-# .github/workflows/bridge-tests.yml — pruebas del puente GodotBridge,
-# Servicios Base (Capa 1) y validación agnóstica multi-género en CI.
-# 100% cero-PC: corre en el runner gratuito de Ubuntu con Godot 4.8.stable oficial.
+# .github/workflows/bridge-tests.yml — CI completa para GodotBridge, Servicios Base,
+# módulos Opt-In, Assets Universales y tests unitarios Android (JVM/Robolectric).
 
 name: Puente y Núcleo — tests headless
 
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: bridge-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
-  GODOT_VERSION: 4.8-stable
-  GODOT_DIR: ~/godot-ci
+  GODOT_VERSION: "4.8-stable"
+  GODOT_DIR: "${{ runner.temp }}/godot-ci"
 
 jobs:
-  tests:
+  preflight:
+    name: Validación estática GDScript y escenas
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar sintaxis, preloads, escenas y project.godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/check_gdscript.py
+
+  android-tests:
+    name: Tests unitarios Android (JVM / Robolectric)
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Preparar keystore de depuración para build/test
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Ejecutar :app:testDebugUnitTest
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p . :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Subir reporte de tests Android
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-android-unit-tests
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+
+  godot-suites:
+    name: ${{ matrix.suite.label }}
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - id: capa0
+            label: "Capa 0 (24+ herramientas + ping)"
+            scene: "res://tests/test_runner.tscn"
+            marker: "REPORTE_TEST_JSON"
+            prefix: "SUITE_CAPA0"
+          - id: core-services
+            label: "Servicios Base + Aislamiento"
+            scene: "res://tests/test_core_services.tscn"
+            marker: "REPORTE_CORE_SERVICES_JSON"
+            prefix: "SUITE_CORE_SERVICES"
+            extra_scenes: "res://tests/test_game_flow.tscn res://tests/test_save_service.tscn res://tests/test_event_bus.tscn res://tests/test_input_router.tscn res://tests/test_audio_service.tscn res://tests/test_quality_service.tscn res://tests/test_core_isolation.tscn"
+          - id: optin-modules
+            label: "Bloques Opt-In (§3.2 PUENTE.md)"
+            scene: "res://tests/test_optin_modules.tscn"
+            marker: "REPORTE_OPTIN_JSON"
+            prefix: "SUITE_OPTIN_MODULES"
+          - id: fase2-presentation
+            label: "Fase 2 — Presentación y Feedback"
+            scene: "res://tests/test_fase2_presentation.tscn"
+            marker: "REPORTE_FASE2_JSON"
+            prefix: "SUITE_FASE2"
+          - id: fase3-world
+            label: "Fase 3 — Streaming y Mundos 3D"
+            scene: "res://tests/test_fase3_world.tscn"
+            marker: "REPORTE_FASE3_JSON"
+            prefix: "SUITE_FASE3"
+          - id: agnostic-genres
+            label: "Validación agnóstica multi-género"
+            scene: "res://tests/test_agnostic_genres.tscn"
+            marker: "REPORTE_AGNOSTIC_JSON"
+            prefix: "SUITE_AGNOSTIC_GENRES"
+          - id: studio-viewport
+            label: "Viewport 3D (grilla y mundos)"
+            scene: "res://tests/test_studio_viewport.tscn"
+            marker: "REPORTE_STUDIO_VIEWPORT_JSON"
+            prefix: "SUITE_STUDIO_VIEWPORT"
+          - id: fase5-assets
+            label: "Fase 5 — Assets CC0, glTF, PBR, HDRI"
+            scene: "res://tests/test_fase5_assets.tscn"
+            marker: "REPORTE_FASE5_ASSETS_JSON"
+            prefix: "SUITE_FASE5_ASSETS"
+          - id: universal-assets
+            label: "Universal Assets (A-G, Terrenos, Audio)"
+            scene: "res://tests/test_universal_assets.tscn"
+            marker: "REPORTE_UNIVERSAL_ASSETS_JSON"
+            prefix: "SUITE_UNIVERSAL_ASSETS"
+          - id: builder-runner
+            label: "Builder Endless Runner (Capa 0)"
+            scene: "res://tools/builder_endless_runner.tscn"
+            marker: "REPORTE_BUILDER_JSON"
+            prefix: "BUILDER_RESULTADO"
+
     steps:
       - uses: actions/checkout@v4
 
       - name: Cache editor Godot
         uses: actions/cache@v4
         with:
-          path: ~/godot-ci
-          key: godot-${{ env.GODOT_VERSION }}
+          path: ${{ runner.temp }}/godot-ci
+          key: godot-editor-${{ env.GODOT_VERSION }}-${{ runner.os }}
 
-      - name: Instalar editor Godot
+      - name: Instalar editor Godot ${{ env.GODOT_VERSION }}
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p "$GODOT_DIR"
           cd "$GODOT_DIR"
           if [ ! -x godot_editor ]; then
-            curl -sL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o editor.zip
-            unzip -o editor.zip
+            curl -fsSL --retry 3 \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" \
+              -o editor.zip
+            unzip -qo editor.zip
             mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot_editor
+            rm -f editor.zip
           fi
           chmod +x godot_editor
           ./godot_editor --version
 
       - name: Importar runtime Godot (cache de importación)
+        shell: bash
         run: |
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot --import
+          set -euo pipefail
+          timeout 90s "$GODOT_DIR/godot_editor" --headless --path runtime-godot --import
 
-      - name: Suite de la Capa 0 (24 herramientas + ping)
+      - name: Ejecutar sub-suites independientes (si aplica)
+        if: matrix.suite.extra_scenes != ''
+        shell: bash
         run: |
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tests/test_runner.tscn | tee salida_tests_capa0.txt
-          grep -q "REPORTE_TEST_JSON" salida_tests_capa0.txt
-          if grep -qE "SUITE_CAPA0: [0-9]+ pruebas, [1-9][0-9]* fallos" salida_tests_capa0.txt; then
-            echo "::error::La suite de Capa 0 tiene fallos"; exit 1
-          fi
-          if ! grep -qE "SUITE_CAPA0: [0-9]+ pruebas, 0 fallos" salida_tests_capa0.txt; then
-            echo "::error::No se encontró el resumen verde de la suite Capa 0"; exit 1
-          fi
-
-      - name: Suites independientes de los 6 Servicios Base + aislamiento sin módulos Opt-In
-        run: |
-          for scene in \
-            res://tests/test_game_flow.tscn \
-            res://tests/test_save_service.tscn \
-            res://tests/test_event_bus.tscn \
-            res://tests/test_input_router.tscn \
-            res://tests/test_audio_service.tscn \
-            res://tests/test_quality_service.tscn \
-            res://tests/test_core_isolation.tscn; do
-            echo "::group::Ejecutando $scene"
-            "$GODOT_DIR/godot_editor" --headless --path runtime-godot "$scene"
-            echo "::endgroup::"
+          set -euo pipefail
+          for scene in ${{ matrix.suite.extra_scenes }}; do
+            safe_name="$(basename "$scene" .tscn)"
+            bash scripts/ci/run_godot_suite.sh "$safe_name" "$scene" "ci_logs/${safe_name}.txt"
           done
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tests/test_core_services.tscn | tee salida_tests_core.txt
-          grep -q "REPORTE_CORE_SERVICES_JSON" salida_tests_core.txt
-          if ! grep -qE "SUITE_CORE_SERVICES: [0-9]+ pruebas, 0 fallos" salida_tests_core.txt; then
-            echo "::error::La suite de Servicios Base tiene fallos"; exit 1
-          fi
 
-      - name: Suite de los 5 Bloques Opt-In (§3.2 PUENTE.md)
+      - name: Ejecutar ${{ matrix.suite.label }}
+        shell: bash
         run: |
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tests/test_optin_modules.tscn | tee salida_optin.txt
-          grep -q "REPORTE_OPTIN_JSON" salida_optin.txt
-          if ! grep -qE "SUITE_OPTIN_MODULES: [0-9]+ pruebas, 0 fallos" salida_optin.txt; then
-            echo "::error::La suite de Bloques Opt-In falló"; exit 1
-          fi
+          set -euo pipefail
+          bash scripts/ci/run_godot_suite.sh \
+            "${{ matrix.suite.label }}" \
+            "${{ matrix.suite.scene }}" \
+            "ci_logs/salida_${{ matrix.suite.id }}.txt" \
+            "${{ matrix.suite.marker }}" \
+            "${{ matrix.suite.prefix }}"
 
-      - name: Suite de Fase 2 — 14 herramientas Opt-In de presentación y feedback
-        run: |
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tests/test_fase2_presentation.tscn | tee salida_fase2.txt
-          grep -q "REPORTE_FASE2_JSON" salida_fase2.txt
-          if ! grep -qE "SUITE_FASE2: [0-9]+ pruebas, 0 fallos" salida_fase2.txt; then
-            echo "::error::La suite de Fase 2 falló"; exit 1
-          fi
-
-      - name: Suite de Fase 3 — 8 herramientas Opt-In de streaming y mundos extensos
-        run: |
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tests/test_fase3_world.tscn | tee salida_fase3.txt
-          grep -q "REPORTE_FASE3_JSON" salida_fase3.txt
-          if ! grep -qE "SUITE_FASE3: [0-9]+ pruebas, 0 fallos" salida_fase3.txt; then
-            echo "::error::La suite de Fase 3 falló"; exit 1
-          fi
-
-      - name: Validación agnóstica multi-género (Ajedrez, Cartas, Puzle, Carreras 3D, Acción 3D)
-        run: |
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tests/test_agnostic_genres.tscn | tee salida_agnostic.txt
-          grep -q "REPORTE_AGNOSTIC_JSON" salida_agnostic.txt
-          if ! grep -qE "SUITE_AGNOSTIC_GENRES: [0-9]+ pruebas, 0 fallos" salida_agnostic.txt; then
-            echo "::error::La validación agnóstica multi-género falló"; exit 1
-          fi
-
-      - name: Suite de Viewport 3D (grilla infinita y mundos abiertos)
-        run: |
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tests/test_studio_viewport.tscn | tee salida_studio_viewport.txt
-          grep -q "REPORTE_STUDIO_VIEWPORT_JSON" salida_studio_viewport.txt
-          if ! grep -qE "SUITE_STUDIO_VIEWPORT: [0-9]+ pruebas, 0 fallos" salida_studio_viewport.txt; then
-            echo "::error::La suite del Viewport 3D falló"; exit 1
-          fi
-
-      - name: Suite de Fase 5 Bloque B — Assets CC0, glTF, PBR, HDRI y Licencias
-        run: |
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tests/test_fase5_assets.tscn | tee salida_fase5_assets.txt
-          grep -q "REPORTE_FASE5_ASSETS_JSON" salida_fase5_assets.txt
-          if ! grep -qE "SUITE_FASE5_ASSETS: [0-9]+ pruebas, 0 fallos" salida_fase5_assets.txt; then
-            echo "::error::La suite de Fase 5 Assets falló"; exit 1
-          fi
-
-      - name: Suite Universal de Assets (Categorías A-G, Shaders, Terrenos, Audio y Exportación)
-        run: |
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tests/test_universal_assets.tscn | tee salida_universal_assets.txt
-          grep -q "REPORTE_UNIVERSAL_ASSETS_JSON" salida_universal_assets.txt
-          if ! grep -qE "SUITE_UNIVERSAL_ASSETS: [0-9]+ pruebas, 0 fallos" salida_universal_assets.txt; then
-            echo "::error::La suite Universal de Assets falló"; exit 1
-          fi
-
-      - name: Caso de validación — endless runner de cubos vía Capa 0
-        run: |
-          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tools/builder_endless_runner.tscn | tee salida_builder.txt
-          if grep -qE "BUILDER_RESULTADO: [0-9]+ pasos, [1-9][0-9]* fallos" salida_builder.txt; then
-            echo "::error::El caso de validación del endless runner falló"; exit 1
-          fi
-          if ! grep -qE "BUILDER_RESULTADO: [0-9]+ pasos, 0 fallos" salida_builder.txt; then
-            echo "::error::No se encontró el resumen verde del builder"; exit 1
-          fi
-
-      - uses: actions/upload-artifact@v4
+      - name: Subir logs y artefactos generados
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: reports-puente
+          name: reports-${{ matrix.suite.id }}
           path: |
-            salida_tests_capa0.txt
-            salida_tests_core.txt
-            salida_optin.txt
-            salida_fase2.txt
-            salida_fase3.txt
-            salida_agnostic.txt
-            salida_studio_viewport.txt
-            salida_fase5_assets.txt
-            salida_universal_assets.txt
-            salida_builder.txt
+            ci_logs/
             runtime-godot/generado/
+          if-no-files-found: ignore
