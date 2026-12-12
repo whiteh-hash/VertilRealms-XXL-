@@ -193,6 +193,21 @@ static func _t_entity_density_define(bridge: Node, args: Dictionary) -> Dictiona
 	var res := ws.define_entity_density(category, args)
 	if not bool(res.get("ok", false)):
 		return _err(String(res.get("error", "Error definiendo densidad")), res)
+	# Malla opcional para la decoración procedural: id res_mem:// o archivo en disco.
+	var mesh_ref := String(args.get("mesh_res", args.get("mesh_path", ""))).strip_edges()
+	if mesh_ref != "":
+		var mesh_obj := bridge.call("_resolver_recurso_o_cache", mesh_ref) as Mesh
+		if mesh_obj == null and ResourceLoader.exists(mesh_ref):
+			mesh_obj = load(mesh_ref) as Mesh
+		if mesh_obj == null:
+			var phys := String(bridge.call("_ruta_escritura", mesh_ref))
+			if phys != mesh_ref and ResourceLoader.exists(phys):
+				mesh_obj = load(phys) as Mesh
+		if mesh_obj != null:
+			ws.set_density_mesh(category, mesh_obj)
+			res["mesh_resuelta"] = mesh_obj.get_class()
+		else:
+			res["warning"] = "No se pudo resolver la malla '%s'; se usará primitiva por defecto según categoría" % mesh_ref
 	res["streamer_path"] = str(ws.get_path())
 	return _ok(res)
 
@@ -218,11 +233,16 @@ static func _t_multimesh_populate(bridge: Node, args: Dictionary) -> Dictionary:
 	var mesh_res: Mesh = null
 	var mesh_path := String(args.get("mesh_path", "")).strip_edges()
 	if mesh_path != "":
-		var phys := String(bridge.call("_ruta_escritura", mesh_path))
-		var lpath := mesh_path if ResourceLoader.exists(mesh_path) else phys
-		mesh_res = load(lpath) as Mesh
-		if mesh_res == null:
-			return _err("No se pudo cargar Mesh desde: %s" % mesh_path)
+		# Primero resolver como recurso en caché (res_mem://), luego como archivo en disco.
+		var cached := bridge.call("_resolver_recurso_o_cache", mesh_path) as Mesh
+		if cached != null:
+			mesh_res = cached
+		else:
+			var phys := String(bridge.call("_ruta_escritura", mesh_path))
+			var lpath := mesh_path if ResourceLoader.exists(mesh_path) else phys
+			mesh_res = load(lpath) as Mesh
+			if mesh_res == null:
+				return _err("No se pudo cargar Mesh desde: %s (no existe como id res_mem:// ni como archivo)" % mesh_path)
 
 	var streamer_node: Node = null
 	var streamer_path := String(args.get("streamer", "")).strip_edges()
