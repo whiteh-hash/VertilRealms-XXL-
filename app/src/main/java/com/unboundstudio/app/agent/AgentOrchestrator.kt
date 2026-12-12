@@ -346,7 +346,8 @@ class AgentOrchestrator(
             - Usa exclusivamente clases reales de Godot 4.8: Node3D, StandardMaterial3D (con shading_mode=0 para SHADING_MODE_UNSHADED), ShaderMaterial, Shader, CharacterBody3D, GPUParticles3D, NavigationRegion3D, MeshInstance3D y CSGBox3D/CSGSphere3D/CSGCylinder3D.
             - NUNCA uses node_create para Resources (StandardMaterial3D, ShaderMaterial, Shader, Material, BoxMesh). Usa resource_create (o material_create_pbr / shader_create) para crear recursos y material_assign_mesh o node_set_property para asignarlos.
             - En node_set_property envía tipos reales: {"${'$'}type":"Vector3","x":0,"y":1,"z":0} para Vector3, {"${'$'}type":"Color","r":1,"g":0.5,"b":0,"a":1} para Color, números reales para floats/ints (no strings como "45") y nunca uses scale con componentes 0.
-            - Antes de script_attach, asegúrate de que script_compile haya pasado y de que el 'extends <Clase>' del script .gd coincida con la clase real del nodo destino (ej. extends Node3D para Node3D, extends CharacterBody3D para CharacterBody3D).
+            - Antes de script_attach, asegúrate de que script_compile haya pasado y de que el 'extends <Clase>' del script .gd coincida con la clase real del nodo destino (ej. extends Node3D para Node3D, extends CharacterBody3D para CharacterBody3D). Usa project_file_list y script_read para inspeccionar scripts o archivos existentes antes de modificarlos.
+            - Para clonar o reutilizar prefabs usa node_duplicate o scene_instantiate; para grupos usa node_group_manage; para recursos en caché usa resource_manage; en node_connect_signal / node_disconnect_signal / audio_attach_sfx usa el parámetro "senal" (sin ñ).
 
             REGLAS DEL PUENTE:
             - Todo cambio debe ejecutarse llamando herramientas reales; nunca asumas que algo existe sin confirmarlo con {ok, error, evidencia, hash_estado}.

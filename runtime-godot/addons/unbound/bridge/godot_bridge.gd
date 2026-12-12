@@ -35,11 +35,11 @@ var _resource_seq := 0
 
 
 func registrar_viewport_estudio(vp: Node) -> void:
-        _studio_viewport = vp
+	_studio_viewport = vp
 
 
 func _ready() -> void:
-        _conectar_plugin()
+	_conectar_plugin()
 
 
 ## ---------------------------------------------------------------- transporte
@@ -50,35 +50,35 @@ func _ready() -> void:
 const INTENTOS_CONEXION := 300
 
 func _plugin_tiene_metodo(plugin: Object, metodo: String) -> bool:
-        if plugin == null:
-                return false
-        if plugin.has_method("has_java_method"):
-                return plugin.has_java_method(metodo)
-        return plugin.has_method(metodo)
+	if plugin == null:
+		return false
+	if plugin.has_method("has_java_method"):
+		return plugin.has_java_method(metodo)
+	return plugin.has_method(metodo)
 
 
 func _conectar_plugin() -> void:
-        if not OS.has_feature("android"):
-                return  # CI / sandbox headless: el puente funciona vía dispatch_json().
-        for intento in range(INTENTOS_CONEXION):
-                if Engine.has_singleton("UnboundBridge"):
-                        var plugin: Object = Engine.get_singleton("UnboundBridge")
-                        if plugin != null and _plugin_tiene_metodo(plugin, "toolResponse") \
-                                        and plugin.has_signal("tool_request"):
-                                var error_conexion: Error = plugin.connect("tool_request", _on_tool_request)
-                                if error_conexion == OK:
-                                        # Solo marcar conectado si TODO el camino quedó armado.
-                                        _plugin = plugin
-                                        # Handshake a Kotlin: confirma el camino GDScript → Kotlin.
-                                        if _plugin_tiene_metodo(plugin, "puenteListo"):
-                                                plugin.puenteListo(BRIDGE_VERSION)
-                                        print("[puente] conectado al plugin Kotlin (puente %s, handshake enviado)" % BRIDGE_VERSION)
-                                        return
-                                else:
-                                        printerr("[puente] connect(tool_request) falló: %s" % error_string(error_conexion))
-                                        return
-                await get_tree().process_frame
-        printerr("[puente] UnboundBridge no disponible tras %d intentos; quedando en dispatch_json" % INTENTOS_CONEXION)
+	if not OS.has_feature("android"):
+		return  # CI / sandbox headless: el puente funciona vía dispatch_json().
+	for intento in range(INTENTOS_CONEXION):
+		if Engine.has_singleton("UnboundBridge"):
+			var plugin: Object = Engine.get_singleton("UnboundBridge")
+			if plugin != null and _plugin_tiene_metodo(plugin, "toolResponse") \
+					and plugin.has_signal("tool_request"):
+				var error_conexion: Error = plugin.connect("tool_request", _on_tool_request)
+				if error_conexion == OK:
+					# Solo marcar conectado si TODO el camino quedó armado.
+					_plugin = plugin
+					# Handshake a Kotlin: confirma el camino GDScript → Kotlin.
+					if _plugin_tiene_metodo(plugin, "puenteListo"):
+						plugin.puenteListo(BRIDGE_VERSION)
+					print("[puente] conectado al plugin Kotlin (puente %s, handshake enviado)" % BRIDGE_VERSION)
+					return
+				else:
+					printerr("[puente] connect(tool_request) falló: %s" % error_string(error_conexion))
+					return
+		await get_tree().process_frame
+	printerr("[puente] UnboundBridge no disponible tras %d intentos; quedando en dispatch_json" % INTENTOS_CONEXION)
 
 
 ## Herramientas asíncronas: esperan frames del motor antes de verificar.
@@ -88,173 +88,189 @@ const HERRAMIENTAS_ASYNC := ["game_input", "run_headless_test"]
 
 
 func _on_tool_request(id: int, herramienta: String, args_json: String) -> void:
-        var respuesta := await dispatch_json_async(herramienta, args_json)
-        if _plugin != null and _plugin_tiene_metodo(_plugin, "toolResponse"):
-                _plugin.toolResponse(id, respuesta)
+	var respuesta := await dispatch_json_async(herramienta, args_json)
+	if _plugin != null and _plugin_tiene_metodo(_plugin, "toolResponse"):
+		_plugin.toolResponse(id, respuesta)
 
 
 ## Punto de entrada JSON síncrono (tests, constructor, main).
 func dispatch_json(herramienta: String, args_json: String) -> String:
-        if HERRAMIENTAS_ASYNC.has(herramienta):
-                return JSON.stringify(_fail(
-                        "%s es asíncrona: usa dispatch_json_async (espera frames del motor)" % herramienta,
-                        null, herramienta))
-        var parsed = _parsear_args(args_json)
-        if parsed == null:
-                return JSON.stringify(_fail("args_json no es un objeto JSON válido", null, herramienta))
-        return JSON.stringify(_dispatch(herramienta, parsed))
+	if HERRAMIENTAS_ASYNC.has(herramienta):
+		return JSON.stringify(_fail(
+			"%s es asíncrona: usa dispatch_json_async (espera frames del motor)" % herramienta,
+			null, herramienta))
+	var parsed = _parsear_args(args_json)
+	if parsed == null:
+		return JSON.stringify(_fail("args_json no es un objeto JSON válido", null, herramienta))
+	return JSON.stringify(_dispatch(herramienta, parsed))
 
 
 ## Punto de entrada JSON asíncrono (lo usa el transporte con Kotlin).
 func dispatch_json_async(herramienta: String, args_json: String) -> String:
-        var parsed = _parsear_args(args_json)
-        var respuesta: Dictionary
-        if parsed == null:
-                respuesta = _fail("args_json no es un objeto JSON válido", null, herramienta)
-        elif herramienta == "run_headless_test":
-                respuesta = await _t_run_headless_test(parsed)
-        elif herramienta == "game_input":
-                respuesta = await _t_game_input(parsed)
-        else:
-                respuesta = _dispatch(herramienta, parsed)
-        return JSON.stringify(respuesta)
+	var parsed = _parsear_args(args_json)
+	var respuesta: Dictionary
+	if parsed == null:
+		respuesta = _fail("args_json no es un objeto JSON válido", null, herramienta)
+	elif herramienta == "run_headless_test":
+		respuesta = await _t_run_headless_test(parsed)
+	elif herramienta == "game_input":
+		respuesta = await _t_game_input(parsed)
+	else:
+		respuesta = _dispatch(herramienta, parsed)
+	return JSON.stringify(respuesta)
 
 
 func _parsear_args(args_json: String) -> Variant:
-        var texto := String(args_json)
-        if texto.strip_edges() == "":
-                return {}
-        var parsed = JSON.parse_string(texto)
-        if parsed is Dictionary:
-                return parsed
-        return null
+	var texto := String(args_json)
+	if texto.strip_edges() == "":
+		return {}
+	var parsed = JSON.parse_string(texto)
+	if parsed is Dictionary:
+		return parsed
+	return null
 
 
 func esta_conectado_al_plugin() -> bool:
-        return _plugin != null
+	return _plugin != null
 
 
 ## ------------------------------------------------------------------ contrato
 
 func _dispatch(herramienta: String, args: Dictionary) -> Dictionary:
-        match herramienta:
-                "ping":
-                        return _t_ping(args)
-                "classdb_list":
-                        return _t_classdb_list(args)
-                "classdb_describe":
-                        return _t_classdb_describe(args)
-                "scene_tree_walk":
-                        return _t_scene_tree_walk(args)
-                "node_create":
-                        return _t_node_create(args)
-                "node_delete":
-                        return _t_node_delete(args)
-                "node_reparent":
-                        return _t_node_reparent(args)
-                "node_set_property":
-                        return _t_node_set_property(args)
-                "node_get_property":
-                        return _t_node_get_property(args)
-                "node_call_method":
-                        return _t_node_call_method(args)
-                "node_connect_signal":
-                        return _t_node_connect_signal(args)
-                "script_write":
-                        return _t_script_write(args)
-                "script_compile":
-                        return _t_script_compile(args)
-                "script_attach":
-                        return _t_script_attach(args)
-                "list_allowed_apis":
-                        return _t_list_allowed_apis(args)
-                "resource_create":
-                        return _t_resource_create(args)
-                "resource_load":
-                        return _t_resource_load(args)
-                "resource_save":
-                        return _t_resource_save(args)
-                "project_settings_get":
-                        return _t_project_settings_get(args)
-                "project_settings_set":
-                        return _t_project_settings_set(args)
-                "game_run":
-                        return _t_game_run(args)
-                "game_stop":
-                        return _t_game_stop(args)
-                "game_errors":
-                        return _t_game_errors(args)
-                "game_capture":
-                        return _t_game_capture(args)
-                "studio_camera_control":
-                        return _t_studio_camera_control(args)
-                "sandbox_restore":
-                        return _t_sandbox_restore(args)
-                "game_input":
-                        return _fail("game_input es asíncrona: usa dispatch_json_async (espera frames del motor)", null, "game_input")
-                "run_headless_test":
-                        return _fail("run_headless_test es asíncrona: usa dispatch_json_async (espera frames del motor)", null, "run_headless_test")
-                _:
-                        var capa1 := GodotBridgeCapa1.dispatch(self, herramienta, args)
-                        if bool(capa1.get("handled", false)):
-                                if bool(capa1.get("ok", false)):
-                                        if bool(capa1.get("mutated", false)):
-                                                _escrituras += 1
-                                                _notificar_mutacion(herramienta, args, capa1.get("evidencia"))
-                                        if bool(capa1.get("settings_mutated", false)):
-                                                _ajustes_cambiados += 1
-                                        return _ok(capa1.get("evidencia"))
-                                return _fail(String(capa1.get("error", "Error en Capa 1")), capa1.get("evidencia"), herramienta)
-                        return _fail("Herramienta desconocida: %s (Capa 0 + Capa 1 base)" % herramienta, null, herramienta)
+	match herramienta:
+		"ping":
+			return _t_ping(args)
+		"classdb_list":
+			return _t_classdb_list(args)
+		"classdb_describe":
+			return _t_classdb_describe(args)
+		"scene_tree_walk":
+			return _t_scene_tree_walk(args)
+		"node_create":
+			return _t_node_create(args)
+		"node_delete":
+			return _t_node_delete(args)
+		"node_reparent":
+			return _t_node_reparent(args)
+		"node_duplicate":
+			return _t_node_duplicate(args)
+		"scene_instantiate":
+			return _t_scene_instantiate(args)
+		"node_set_property":
+			return _t_node_set_property(args)
+		"node_get_property":
+			return _t_node_get_property(args)
+		"node_call_method":
+			return _t_node_call_method(args)
+		"node_connect_signal":
+			return _t_node_connect_signal(args)
+		"node_disconnect_signal":
+			return _t_node_disconnect_signal(args)
+		"node_group_manage":
+			return _t_node_group_manage(args)
+		"script_write":
+			return _t_script_write(args)
+		"script_read":
+			return _t_script_read(args)
+		"script_compile":
+			return _t_script_compile(args)
+		"script_attach":
+			return _t_script_attach(args)
+		"script_detach":
+			return _t_script_detach(args)
+		"project_file_list":
+			return _t_project_file_list(args)
+		"list_allowed_apis":
+			return _t_list_allowed_apis(args)
+		"resource_create":
+			return _t_resource_create(args)
+		"resource_manage":
+			return _t_resource_manage(args)
+		"resource_load":
+			return _t_resource_load(args)
+		"resource_save":
+			return _t_resource_save(args)
+		"project_settings_get":
+			return _t_project_settings_get(args)
+		"project_settings_set":
+			return _t_project_settings_set(args)
+		"game_run":
+			return _t_game_run(args)
+		"game_stop":
+			return _t_game_stop(args)
+		"game_errors":
+			return _t_game_errors(args)
+		"game_capture":
+			return _t_game_capture(args)
+		"studio_camera_control":
+			return _t_studio_camera_control(args)
+		"sandbox_restore":
+			return _t_sandbox_restore(args)
+		"game_input":
+			return _fail("game_input es asíncrona: usa dispatch_json_async (espera frames del motor)", null, "game_input")
+		"run_headless_test":
+			return _fail("run_headless_test es asíncrona: usa dispatch_json_async (espera frames del motor)", null, "run_headless_test")
+		_:
+			var capa1 := GodotBridgeCapa1.dispatch(self, herramienta, args)
+			if bool(capa1.get("handled", false)):
+				if bool(capa1.get("ok", false)):
+					if bool(capa1.get("mutated", false)):
+						_escrituras += 1
+						_notificar_mutacion(herramienta, args, capa1.get("evidencia"))
+					if bool(capa1.get("settings_mutated", false)):
+						_ajustes_cambiados += 1
+					return _ok(capa1.get("evidencia"))
+				return _fail(String(capa1.get("error", "Error en Capa 1")), capa1.get("evidencia"), herramienta)
+			return _fail("Herramienta desconocida: %s (Capa 0 + Capa 1 base)" % herramienta, null, herramienta)
 
 
 func _ok(evidencia: Variant) -> Dictionary:
-        return {
-                "ok": true,
-                "error": null,
-                "evidencia": _a_json(evidencia),
-                "hash_estado": _hash_estado(),
-        }
+	return {
+		"ok": true,
+		"error": null,
+		"evidencia": _a_json(evidencia),
+		"hash_estado": _hash_estado(),
+	}
 
 
 func _fail(error: String, evidencia: Variant, herramienta: String = "") -> Dictionary:
-        _registrar_error("herramienta:%s" % (herramienta if herramienta != "" else "?"), error)
-        return {
-                "ok": false,
-                "error": error,
-                "evidencia": _a_json(evidencia),
-                "hash_estado": _hash_estado(),
-        }
+	_registrar_error("herramienta:%s" % (herramienta if herramienta != "" else "?"), error)
+	return {
+		"ok": false,
+		"error": error,
+		"evidencia": _a_json(evidencia),
+		"hash_estado": _hash_estado(),
+	}
 
 
 func _registrar_error(fuente: String, texto: String) -> void:
-        _errores.append({
-                "cuando": Time.get_ticks_usec(),
-                "fuente": fuente,
-                "texto": texto,
-        })
-        # El diario de errores no crece sin límite.
-        if _errores.size() > 500:
-                _errores = _errores.slice(_errores.size() - 500)
+	_errores.append({
+		"cuando": Time.get_ticks_usec(),
+		"fuente": fuente,
+		"texto": texto,
+	})
+	# El diario de errores no crece sin límite.
+	if _errores.size() > 500:
+		_errores = _errores.slice(_errores.size() - 500)
 
 
 ## hash_estado cambia si y solo si la acción modificó el proyecto (PUENTE.md §0.3).
 ## Los contadores de escrituras y ajustes, y el número de nodos, son las tres
 ## señales que el puente puede leer de sí mismo sin tocar el proyecto.
 func _hash_estado() -> String:
-        var datos := {
-                "escrituras": _escrituras,
-                "ajustes": _ajustes_cambiados,
-                "nodos": _contar_nodos(get_tree().root),
-        }
-        return str(hash(JSON.stringify(datos)))
+	var datos := {
+		"escrituras": _escrituras,
+		"ajustes": _ajustes_cambiados,
+		"nodos": _contar_nodos(get_tree().root),
+	}
+	return str(hash(JSON.stringify(datos)))
 
 
 func _contar_nodos(nodo: Node) -> int:
-        var total := 0
-        for hijo in nodo.get_children():
-                total += 1 + _contar_nodos(hijo)
-        return total
+	var total := 0
+	for hijo in nodo.get_children():
+		total += 1 + _contar_nodos(hijo)
+	return total
 
 
 ## ------------------------------------------------------- marshalling JSON↔Variant
@@ -818,64 +834,64 @@ func _propiedad_existe(obj: Object, propiedad: String) -> bool:
 
 
 func _error_sintaxis(nota: String) -> String:
-        # El texto de parseo completo (línea y carácter exactos) lo imprime el motor
-        # al log; en Android lo captura la app vía logcat (Fase 0, spike). El puente
-        # devuelve además el código de error simbólico.
-        return nota
+	# El texto de parseo completo (línea y carácter exactos) lo imprime el motor
+	# al log; en Android lo captura la app vía logcat (Fase 0, spike). El puente
+	# devuelve además el código de error simbólico.
+	return nota
 
 
 ## ----------------------------------------------------------------- archivos
 
 func _res_escribible_ahora() -> bool:
-        if _res_escribible == -1:
-                var sonda := PREFIJO_PROYECTO + ".unbound_sonda"
-                var f := FileAccess.open(sonda, FileAccess.WRITE)
-                if f == null:
-                        _res_escribible = 0
-                else:
-                        f.store_string("1")
-                        f.close()
-                        _res_escribible = 1
-                        DirAccess.remove_absolute(ProjectSettings.globalize_path(sonda))
-        return _res_escribible == 1
+	if _res_escribible == -1:
+		var sonda := PREFIJO_PROYECTO + ".unbound_sonda"
+		var f := FileAccess.open(sonda, FileAccess.WRITE)
+		if f == null:
+			_res_escribible = 0
+		else:
+			f.store_string("1")
+			f.close()
+			_res_escribible = 1
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(sonda))
+	return _res_escribible == 1
 
 
 ## ruta física donde escribir un recurso pedido en res:// (espejo en user:// si
 ## el proyecto es de solo lectura, caso APK en dispositivo).
 func _ruta_escritura(ruta: String) -> String:
-        if ruta.begins_with(PREFIJO_PROYECTO) and _res_escribible_ahora():
-                return ruta
-        if ruta.begins_with(PREFIJO_PROYECTO):
-                return PREFIJO_MIRROR + ruta.substr(PREFIJO_PROYECTO.length() - 1)
-        return ruta
+	if ruta.begins_with(PREFIJO_PROYECTO) and _res_escribible_ahora():
+		return ruta
+	if ruta.begins_with(PREFIJO_PROYECTO):
+		return PREFIJO_MIRROR + ruta.substr(PREFIJO_PROYECTO.length() - 1)
+	return ruta
 
 
 ## Lee un archivo probando primero su ruta literal y luego el espejo user://.
 func _leer_archivo(ruta: String) -> String:
-        var f := FileAccess.open(ruta, FileAccess.READ)
-        if f == null and ruta.begins_with(PREFIJO_PROYECTO):
-                f = FileAccess.open(PREFIJO_MIRROR + ruta.substr(PREFIJO_PROYECTO.length() - 1), FileAccess.READ)
-        if f == null:
-                return ""
-        return f.get_as_text()
+	var f := FileAccess.open(ruta, FileAccess.READ)
+	if f == null and ruta.begins_with(PREFIJO_PROYECTO):
+		f = FileAccess.open(PREFIJO_MIRROR + ruta.substr(PREFIJO_PROYECTO.length() - 1), FileAccess.READ)
+	if f == null:
+		return ""
+	return f.get_as_text()
 
 
 func _archivo_existe(ruta: String) -> bool:
-        if FileAccess.file_exists(ruta):
-                return true
-        if ruta.begins_with(PREFIJO_PROYECTO):
-                return FileAccess.file_exists(PREFIJO_MIRROR + ruta.substr(PREFIJO_PROYECTO.length() - 1))
-        return false
+	if FileAccess.file_exists(ruta):
+		return true
+	if ruta.begins_with(PREFIJO_PROYECTO):
+		return FileAccess.file_exists(PREFIJO_MIRROR + ruta.substr(PREFIJO_PROYECTO.length() - 1))
+	return false
 
 
 func _validar_ruta_proyecto(ruta: String, extensiones: PackedStringArray) -> String:
-        var texto := String(ruta).strip_edges()
-        if not (texto.begins_with(PREFIJO_PROYECTO) or texto.begins_with(PREFIJO_MIRROR)):
-                return "La ruta debe estar dentro del proyecto (res:// o user://unbound/): %s" % texto
-        var ext := texto.get_extension()
-        if not extensiones.has(ext):
-                return "Extensión no permitida (%s); esperado: %s" % [ext, ", ".join(extensiones)]
-        return ""
+	var texto := String(ruta).strip_edges()
+	if not (texto.begins_with(PREFIJO_PROYECTO) or texto.begins_with(PREFIJO_MIRROR)):
+		return "La ruta debe estar dentro del proyecto (res:// o user://unbound/): %s" % texto
+	var ext := texto.get_extension()
+	if not extensiones.has(ext):
+		return "Extensión no permitida (%s); esperado: %s" % [ext, ", ".join(extensiones)]
+	return ""
 
 
 ## =================================================== herramientas (Capa 0 + ping)
@@ -884,91 +900,91 @@ func _validar_ruta_proyecto(ruta: String, extensiones: PackedStringArray) -> Str
 ## La medición real la hace el cliente Kotlin (nanotime alrededor de la llamada);
 ## ping devuelve un eco con el frame actual para descartar llamadas viejas.
 func _t_ping(args: Dictionary) -> Dictionary:
-        return _ok({
-                "version_puente": BRIDGE_VERSION,
-                "version_capa0": CAPA0_VERSION,
-                "motor": "%d.%d.%d-%s" % [
-                        Engine.get_version_info().get("major", 0),
-                        Engine.get_version_info().get("minor", 0),
-                        Engine.get_version_info().get("patch", 0),
-                        Engine.get_version_info().get("status", "?"),
-                ],
-                "frame": Engine.get_process_frames(),
-                "eco": args.get("eco", ""),
-        })
+	return _ok({
+		"version_puente": BRIDGE_VERSION,
+		"version_capa0": CAPA0_VERSION,
+		"motor": "%d.%d.%d-%s" % [
+			Engine.get_version_info().get("major", 0),
+			Engine.get_version_info().get("minor", 0),
+			Engine.get_version_info().get("patch", 0),
+			Engine.get_version_info().get("status", "?"),
+		],
+		"frame": Engine.get_process_frames(),
+		"eco": args.get("eco", ""),
+	})
 
 
 func _t_classdb_list(args: Dictionary) -> Dictionary:
-        var filtro := String(args.get("filtro", ""))
-        var todas := Array(ClassDB.get_class_list())
-        if filtro != "":
-                todas = todas.filter(func(c): return String(c).findn(filtro) != -1)
-        todas.sort()
-        # Verify: la lista devuelta solo es vacía si el filtro no matchea nada.
-        if filtro != "" and todas.is_empty():
-                return _ok({ "clases": [], "total": 0, "nota": "El filtro no matchea ninguna clase" })
-        return _ok({ "clases": todas, "total": todas.size() })
+	var filtro := String(args.get("filtro", ""))
+	var todas := Array(ClassDB.get_class_list())
+	if filtro != "":
+		todas = todas.filter(func(c): return String(c).findn(filtro) != -1)
+	todas.sort()
+	# Verify: la lista devuelta solo es vacía si el filtro no matchea nada.
+	if filtro != "" and todas.is_empty():
+		return _ok({ "clases": [], "total": 0, "nota": "El filtro no matchea ninguna clase" })
+	return _ok({ "clases": todas, "total": todas.size() })
 
 
 func _t_classdb_describe(args: Dictionary) -> Dictionary:
-        var clase := String(args.get("clase", ""))
-        if not ClassDB.class_exists(clase):
-                return _fail("La clase no existe en ClassDB: %s" % clase, null, "classdb_describe")
-        var propiedades: Array = []
-        for p in ClassDB.class_get_property_list(clase):
-                propiedades.append({ "nombre": p.get("name"), "tipo": type_string(p.get("type", 0)) })
-        var metodos: Array = []
-        for m in ClassDB.class_get_method_list(clase):
-                var argumentos: Array = []
-                for a in m.get("args", []):
-                        argumentos.append(String(a.get("name", "")))
-                metodos.append({ "nombre": m.get("name"), "args": argumentos })
-        var senales: Array = []
-        for s in ClassDB.class_get_signal_list(clase):
-                var argumentos: Array = []
-                for a in s.get("args", []):
-                        argumentos.append(String(a.get("name", "")))
-                senales.append({ "nombre": s.get("name"), "args": argumentos })
-        return _ok({
-                "clase": clase,
-                "instanciable": ClassDB.can_instantiate(clase),
-                "propiedades": propiedades,
-                "metodos": metodos,
-                "senales": senales,
-        })
+	var clase := String(args.get("clase", ""))
+	if not ClassDB.class_exists(clase):
+		return _fail("La clase no existe en ClassDB: %s" % clase, null, "classdb_describe")
+	var propiedades: Array = []
+	for p in ClassDB.class_get_property_list(clase):
+		propiedades.append({ "nombre": p.get("name"), "tipo": type_string(p.get("type", 0)) })
+	var metodos: Array = []
+	for m in ClassDB.class_get_method_list(clase):
+		var argumentos: Array = []
+		for a in m.get("args", []):
+			argumentos.append(String(a.get("name", "")))
+		metodos.append({ "nombre": m.get("name"), "args": argumentos })
+	var senales: Array = []
+	for s in ClassDB.class_get_signal_list(clase):
+		var argumentos: Array = []
+		for a in s.get("args", []):
+			argumentos.append(String(a.get("name", "")))
+		senales.append({ "nombre": s.get("name"), "args": argumentos })
+	return _ok({
+		"clase": clase,
+		"instanciable": ClassDB.can_instantiate(clase),
+		"propiedades": propiedades,
+		"metodos": metodos,
+		"senales": senales,
+	})
 
 
 func _t_scene_tree_walk(args: Dictionary) -> Dictionary:
-        var ruta := String(args.get("ruta", "/root"))
-        var inicio := _resolver_nodo(ruta)
-        if inicio == null:
-                return _fail("La ruta no existe en el árbol: %s" % ruta, null, "scene_tree_walk")
-        return _ok(_subarbol(inicio, 0))
+	var ruta := String(args.get("ruta", "/root"))
+	var inicio := _resolver_nodo(ruta)
+	if inicio == null:
+		return _fail("La ruta no existe en el árbol: %s" % ruta, null, "scene_tree_walk")
+	return _ok(_subarbol(inicio, 0))
 
 
 func _subarbol(nodo: Node, profundidad: int) -> Dictionary:
-        var hijos: Array = []
-        if profundidad < 24:
-                for hijo in nodo.get_children():
-                        hijos.append(_subarbol(hijo, profundidad + 1))
-        var ruta := "/root"
-        if nodo.is_inside_tree():
-                ruta = str(nodo.get_path())
-        return { "nombre": String(nodo.name), "clase": nodo.get_class(), "ruta": ruta, "hijos": hijos }
+	var hijos: Array = []
+	if profundidad < 24:
+		for hijo in nodo.get_children():
+			hijos.append(_subarbol(hijo, profundidad + 1))
+	var ruta := "/root"
+	if nodo.is_inside_tree():
+		ruta = str(nodo.get_path())
+	return { "nombre": String(nodo.name), "clase": nodo.get_class(), "ruta": ruta, "hijos": hijos }
 
 
 func _notificar_mutacion(herramienta: String, args: Dictionary, evidencia: Variant = null) -> void:
-        if _studio_viewport != null and is_instance_valid(_studio_viewport) and _studio_viewport.has_method("notificar_mutacion_puente"):
-                _studio_viewport.notificar_mutacion_puente(herramienta, args, evidencia)
+	if _studio_viewport != null and is_instance_valid(_studio_viewport) and _studio_viewport.has_method("notificar_mutacion_puente"):
+		_studio_viewport.notificar_mutacion_puente(herramienta, args, evidencia)
 
 
 func _t_studio_camera_control(args: Dictionary) -> Dictionary:
-        if _studio_viewport != null and is_instance_valid(_studio_viewport) and _studio_viewport.has_method("ejecutar_comando_camara"):
-                var res: Dictionary = _studio_viewport.ejecutar_comando_camara(args)
-                if bool(res.get("ok", false)):
-                        return _ok(res)
-                return _fail(String(res.get("error", "Error en cámara de estudio")), res, "studio_camera_control")
-        return _ok({ "accion": String(args.get("accion", "focus")), "headless": true })
+	if _studio_viewport != null and is_instance_valid(_studio_viewport) and _studio_viewport.has_method("ejecutar_comando_camara"):
+		var res: Dictionary = _studio_viewport.ejecutar_comando_camara(args)
+		if bool(res.get("ok", false)):
+			return _ok(res)
+		return _fail(String(res.get("error", "Error en cámara de estudio")), res, "studio_camera_control")
+	return _ok({ "accion": String(args.get("accion", "focus")), "headless": true })
 
 
 func _t_resource_create(args: Dictionary) -> Dictionary:
@@ -1115,45 +1131,45 @@ func _t_node_create(args: Dictionary) -> Dictionary:
 
 
 func _t_node_delete(args: Dictionary) -> Dictionary:
-        var ruta := String(args.get("ruta", ""))
-        var nodo := _resolver_nodo(ruta)
-        if nodo == null:
-                return _fail("El nodo no existe: %s" % ruta, null, "node_delete")
-        if nodo == get_tree().root:
-                return _fail("No se puede eliminar la raíz del árbol", null, "node_delete")
-        if nodo is Window:
-                return _fail("No se puede eliminar una ventana", null, "node_delete")
-        var padre := nodo.get_parent()
-        var nombre := String(nodo.name)
-        padre.remove_child(nodo)
-        nodo.free()
-        # Verify: get_node falla tras el borrado (PUENTE.md §2.5).
-        if padre.get_node_or_null(NodePath(nombre)) != null:
-                return _fail("verify falló: el nodo sigue visible tras el borrado", null, "node_delete")
-        _escrituras += 1
-        _notificar_mutacion("node_delete", args)
-        return _ok({ "ruta": ruta, "eliminado": nombre })
+	var ruta := String(args.get("ruta", ""))
+	var nodo := _resolver_nodo(ruta)
+	if nodo == null:
+		return _fail("El nodo no existe: %s" % ruta, null, "node_delete")
+	if nodo == get_tree().root:
+		return _fail("No se puede eliminar la raíz del árbol", null, "node_delete")
+	if nodo is Window:
+		return _fail("No se puede eliminar una ventana", null, "node_delete")
+	var padre := nodo.get_parent()
+	var nombre := String(nodo.name)
+	padre.remove_child(nodo)
+	nodo.free()
+	# Verify: get_node falla tras el borrado (PUENTE.md §2.5).
+	if padre.get_node_or_null(NodePath(nombre)) != null:
+		return _fail("verify falló: el nodo sigue visible tras el borrado", null, "node_delete")
+	_escrituras += 1
+	_notificar_mutacion("node_delete", args)
+	return _ok({ "ruta": ruta, "eliminado": nombre })
 
 
 func _t_node_reparent(args: Dictionary) -> Dictionary:
-        var ruta := String(args.get("ruta", ""))
-        var nodo := _resolver_nodo(ruta)
-        if nodo == null:
-                return _fail("El nodo no existe: %s" % ruta, null, "node_reparent")
-        var nuevo_padre := _resolver_nodo(String(args.get("nuevo_padre", "")))
-        if nuevo_padre == null:
-                return _fail("El nuevo padre no existe: %s" % String(args.get("nuevo_padre", "")), null, "node_reparent")
-        # Ciclo: colgar un nodo (o un ancestro suyo) bajo su propio descendiente.
-        if nuevo_padre == nodo or nodo.is_ancestor_of(nuevo_padre):
-                return _fail("Reparentado cíclico: el nuevo padre es el propio nodo o un descendiente", null, "node_reparent")
-        var viejo_padre := nodo.get_parent()
-        viejo_padre.remove_child(nodo)
-        nuevo_padre.add_child(nodo)
-        # Verify: el nuevo padre contiene el nodo (PUENTE.md §2.6).
-        if nuevo_padre.get_node_or_null(NodePath(nodo.name)) != nodo:
-                return _fail("verify falló: el nuevo padre no contiene el nodo", null, "node_reparent")
-        _escrituras += 1
-        return _ok({ "ruta": str(nodo.get_path()), "padre_anterior": str(viejo_padre.get_path()) })
+	var ruta := String(args.get("ruta", ""))
+	var nodo := _resolver_nodo(ruta)
+	if nodo == null:
+		return _fail("El nodo no existe: %s" % ruta, null, "node_reparent")
+	var nuevo_padre := _resolver_nodo(String(args.get("nuevo_padre", "")))
+	if nuevo_padre == null:
+		return _fail("El nuevo padre no existe: %s" % String(args.get("nuevo_padre", "")), null, "node_reparent")
+	# Ciclo: colgar un nodo (o un ancestro suyo) bajo su propio descendiente.
+	if nuevo_padre == nodo or nodo.is_ancestor_of(nuevo_padre):
+		return _fail("Reparentado cíclico: el nuevo padre es el propio nodo o un descendiente", null, "node_reparent")
+	var viejo_padre := nodo.get_parent()
+	viejo_padre.remove_child(nodo)
+	nuevo_padre.add_child(nodo)
+	# Verify: el nuevo padre contiene el nodo (PUENTE.md §2.6).
+	if nuevo_padre.get_node_or_null(NodePath(nodo.name)) != nodo:
+		return _fail("verify falló: el nuevo padre no contiene el nodo", null, "node_reparent")
+	_escrituras += 1
+	return _ok({ "ruta": str(nodo.get_path()), "padre_anterior": str(viejo_padre.get_path()) })
 
 
 func _t_node_set_property(args: Dictionary) -> Dictionary:
@@ -1250,64 +1266,221 @@ func _t_node_call_method(args: Dictionary) -> Dictionary:
 	return _ok(evidencia)
 
 
+func _t_node_duplicate(args: Dictionary) -> Dictionary:
+	var ruta := String(args.get("ruta", "")).strip_edges()
+	var nodo := _resolver_nodo(ruta)
+	if nodo == null:
+		return _fail("El nodo a duplicar no existe: %s" % ruta, null, "node_duplicate")
+	if nodo == get_tree().root or nodo is Window:
+		return _fail("No se puede duplicar la raíz o una ventana", null, "node_duplicate")
+	var nuevo_padre_ruta := String(args.get("nuevo_padre", "")).strip_edges()
+	var padre_dest := _resolver_nodo(nuevo_padre_ruta) if nuevo_padre_ruta != "" else nodo.get_parent()
+	if padre_dest == null:
+		return _fail("El padre destino no existe: %s" % nuevo_padre_ruta, null, "node_duplicate")
+	var default_flags := Node.DUPLICATE_SIGNALS | Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS
+	var flags := int(args.get("flags", default_flags))
+	var copia := nodo.duplicate(flags)
+	if copia == null:
+		return _fail("duplicate() devolvió null para: %s" % ruta, null, "node_duplicate")
+	var nuevo_nombre := String(args.get("nuevo_nombre", "")).strip_edges()
+	if nuevo_nombre != "":
+		copia.name = nuevo_nombre
+	padre_dest.add_child(copia, true)
+	if not copia.is_inside_tree():
+		return _fail("verify falló: la copia no quedó dentro del SceneTree", null, "node_duplicate")
+	_escrituras += 1
+	_notificar_mutacion("node_duplicate", args, { "ruta": str(copia.get_path()) })
+	return _ok({
+		"ruta": str(copia.get_path()),
+		"nombre": String(copia.name),
+		"origen": ruta,
+		"clase": copia.get_class(),
+	})
+
+
+func _t_scene_instantiate(args: Dictionary) -> Dictionary:
+	var ruta_escena := String(args.get("ruta_escena", args.get("ruta", ""))).strip_edges()
+	var err_ruta := _validar_ruta_proyecto(ruta_escena, PackedStringArray(["tscn", "scn"]))
+	if err_ruta != "":
+		return _fail(err_ruta, null, "scene_instantiate")
+	if not _archivo_existe(ruta_escena) and not ResourceLoader.exists(ruta_escena):
+		return _fail("La escena no existe: %s" % ruta_escena, null, "scene_instantiate")
+	var ruta_carga := ruta_escena if ResourceLoader.exists(ruta_escena) else _ruta_escritura(ruta_escena)
+	var escena := load(ruta_carga) as PackedScene
+	if escena == null:
+		escena = load(_ruta_escritura(ruta_escena)) as PackedScene
+	if escena == null:
+		return _fail("No se pudo cargar PackedScene: %s" % ruta_escena, null, "scene_instantiate")
+	var padre_ruta := String(args.get("padre", "")).strip_edges()
+	var padre: Node = null
+	if padre_ruta != "":
+		padre = _resolver_nodo(padre_ruta)
+		if padre == null:
+			return _fail("El nodo padre no existe: %s" % padre_ruta, null, "scene_instantiate")
+	else:
+		padre = _resolver_nodo("/root/VertilSandbox")
+		if padre == null:
+			padre = get_tree().root
+	var inst := escena.instantiate() as Node
+	if inst == null:
+		return _fail("La escena no instanció un Node: %s" % ruta_escena, null, "scene_instantiate")
+	var nombre := String(args.get("nombre", "")).strip_edges()
+	if nombre != "":
+		inst.name = nombre
+	padre.add_child(inst, true)
+	if not inst.is_inside_tree():
+		return _fail("verify falló: la escena instanciada no quedó en el árbol", null, "scene_instantiate")
+	for tprop in ["position", "rotation_degrees", "scale"]:
+		if args.has(tprop) and args.get(tprop) != null and _propiedad_existe(inst, tprop):
+			var pmeta := _obtener_info_propiedad(inst, tprop)
+			inst.set(tprop, _coercionar_para_propiedad(inst, pmeta, args.get(tprop)))
+	_escrituras += 1
+	_notificar_mutacion("scene_instantiate", args, { "ruta": str(inst.get_path()) })
+	return _ok({
+		"ruta": str(inst.get_path()),
+		"nombre": String(inst.name),
+		"escena": ruta_escena,
+		"clase": inst.get_class(),
+		"hijos": inst.get_child_count(),
+	})
+
+
 func _t_node_connect_signal(args: Dictionary) -> Dictionary:
-        var emisor := _resolver_nodo(String(args.get("emisor", "")))
-        if emisor == null:
-                return _fail("El emisor no existe: %s" % String(args.get("emisor", "")), null, "node_connect_signal")
-        var senal := String(args.get("senal", ""))
-        if not emisor.has_signal(senal):
-                return _fail("La señal no existe en %s (%s): %s" % [emisor.name, emisor.get_class(), senal], null, "node_connect_signal")
-        var receptor := _resolver_nodo(String(args.get("receptor", "")))
-        if receptor == null:
-                return _fail("El receptor no existe: %s" % String(args.get("receptor", "")), null, "node_connect_signal")
-        var metodo := String(args.get("metodo", ""))
-        if not receptor.has_method(metodo):
-                return _fail("El método del receptor no existe en %s: %s" % [receptor.name, metodo], null, "node_connect_signal")
-        var error_conexion := emisor.connect(senal, Callable(receptor, metodo))
-        if error_conexion != OK:
-                return _fail("connect() devolvió error: %s" % error_string(error_conexion), null, "node_connect_signal")
-        # Verify: la conexión aparece en get_signal_connection_list (PUENTE.md §2.10).
-        var conectada := false
-        for conexion in emisor.get_signal_connection_list(senal):
-                var callable: Callable = conexion.get("callable")
-                if callable.get_object() == receptor and callable.get_method() == metodo:
-                        conectada = true
-                        break
-        if not conectada:
-                return _fail("verify falló: la conexión no aparece en get_signal_connection_list", null, "node_connect_signal")
-        _escrituras += 1
-        return _ok({ "emisor": str(emisor.get_path()), "senal": senal, "receptor": str(receptor.get_path()), "metodo": metodo })
+	var emisor := _resolver_nodo(String(args.get("emisor", "")))
+	if emisor == null:
+		return _fail("El emisor no existe: %s" % String(args.get("emisor", "")), null, "node_connect_signal")
+	var senal := String(args.get("senal", args.get("señal", ""))).strip_edges()
+	if senal == "" or not emisor.has_signal(senal):
+		return _fail("La señal no existe en %s (%s): %s" % [emisor.name, emisor.get_class(), senal], null, "node_connect_signal")
+	var receptor := _resolver_nodo(String(args.get("receptor", "")))
+	if receptor == null:
+		return _fail("El receptor no existe: %s" % String(args.get("receptor", "")), null, "node_connect_signal")
+	var metodo := String(args.get("metodo", "")).strip_edges()
+	if not receptor.has_method(metodo):
+		return _fail("El método del receptor no existe en %s: %s" % [receptor.name, metodo], null, "node_connect_signal")
+	var cb := Callable(receptor, metodo)
+	if not emisor.is_connected(senal, cb):
+		var error_conexion := emisor.connect(senal, cb)
+		if error_conexion != OK:
+			return _fail("connect() devolvió error: %s" % error_string(error_conexion), null, "node_connect_signal")
+	# Verify: la conexión aparece en get_signal_connection_list (PUENTE.md §2.10).
+	var conectada := false
+	for conexion in emisor.get_signal_connection_list(senal):
+		var callable: Callable = conexion.get("callable")
+		if callable.get_object() == receptor and callable.get_method() == metodo:
+			conectada = true
+			break
+	if not conectada:
+		return _fail("verify falló: la conexión no aparece en get_signal_connection_list", null, "node_connect_signal")
+	_escrituras += 1
+	return _ok({ "emisor": str(emisor.get_path()), "senal": senal, "receptor": str(receptor.get_path()), "metodo": metodo })
+
+
+func _t_node_disconnect_signal(args: Dictionary) -> Dictionary:
+	var emisor := _resolver_nodo(String(args.get("emisor", "")))
+	if emisor == null:
+		return _fail("El emisor no existe: %s" % String(args.get("emisor", "")), null, "node_disconnect_signal")
+	var senal := String(args.get("senal", args.get("señal", ""))).strip_edges()
+	if senal == "" or not emisor.has_signal(senal):
+		return _fail("La señal no existe en %s (%s): %s" % [emisor.name, emisor.get_class(), senal], null, "node_disconnect_signal")
+	if bool(args.get("listar", false)):
+		var conexiones: Array = []
+		for c in emisor.get_signal_connection_list(senal):
+			var cb: Callable = c.get("callable")
+			var target_obj := cb.get_object()
+			conexiones.append({
+				"receptor": str((target_obj as Node).get_path()) if target_obj is Node else str(target_obj),
+				"metodo": String(cb.get_method()),
+			})
+		return _ok({ "emisor": str(emisor.get_path()), "senal": senal, "conexiones": conexiones })
+	var receptor := _resolver_nodo(String(args.get("receptor", "")))
+	if receptor == null:
+		return _fail("El receptor no existe: %s" % String(args.get("receptor", "")), null, "node_disconnect_signal")
+	var metodo := String(args.get("metodo", "")).strip_edges()
+	var cb := Callable(receptor, metodo)
+	if not emisor.is_connected(senal, cb):
+		return _fail("La conexión no estaba activa entre %s.%s y %s.%s" % [emisor.name, senal, receptor.name, metodo], null, "node_disconnect_signal")
+	emisor.disconnect(senal, cb)
+	if emisor.is_connected(senal, cb):
+		return _fail("verify falló: la señal sigue conectada tras disconnect()", null, "node_disconnect_signal")
+	_escrituras += 1
+	return _ok({ "emisor": str(emisor.get_path()), "senal": senal, "receptor": str(receptor.get_path()), "metodo": metodo, "desconectada": true })
+
+
+func _t_node_group_manage(args: Dictionary) -> Dictionary:
+	var accion := String(args.get("accion", "list")).strip_edges().to_lower()
+	var grupo := String(args.get("grupo", "")).strip_edges()
+	if accion == "find":
+		if grupo == "":
+			return _fail("Falta 'grupo' para accion='find'", null, "node_group_manage")
+		var encontrados: Array = []
+		for n in get_tree().get_nodes_in_group(StringName(grupo)):
+			if n is Node:
+				encontrados.append({ "ruta": str((n as Node).get_path()), "clase": n.get_class() })
+		return _ok({ "grupo": grupo, "nodos": encontrados, "total": encontrados.size() })
+
+	var ruta := String(args.get("ruta", "")).strip_edges()
+	var nodo := _resolver_nodo(ruta)
+	if nodo == null:
+		return _fail("El nodo no existe: %s" % ruta, null, "node_group_manage")
+	match accion:
+		"list":
+			var incluir_internos := bool(args.get("incluir_internos", false))
+			var grupos: Array = []
+			for g in nodo.get_groups():
+				var gs := String(g)
+				if incluir_internos or not gs.begins_with("_"):
+					grupos.append(gs)
+			return _ok({ "ruta": str(nodo.get_path()), "grupos": grupos })
+		"add":
+			if grupo == "":
+				return _fail("Falta 'grupo' para accion='add'", null, "node_group_manage")
+			nodo.add_to_group(StringName(grupo), bool(args.get("persistente", true)))
+			if not nodo.is_in_group(StringName(grupo)):
+				return _fail("verify falló: el nodo no quedó en el grupo %s" % grupo, null, "node_group_manage")
+			_escrituras += 1
+			return _ok({ "ruta": str(nodo.get_path()), "grupo": grupo, "en_grupo": true })
+		"remove":
+			if grupo == "":
+				return _fail("Falta 'grupo' para accion='remove'", null, "node_group_manage")
+			nodo.remove_from_group(StringName(grupo))
+			if nodo.is_in_group(StringName(grupo)):
+				return _fail("verify falló: el nodo sigue en el grupo %s" % grupo, null, "node_group_manage")
+			_escrituras += 1
+			return _ok({ "ruta": str(nodo.get_path()), "grupo": grupo, "en_grupo": false })
+		_:
+			return _fail("Acción no válida en node_group_manage: %s (usa add|remove|list|find)" % accion, null, "node_group_manage")
 
 
 func _t_script_write(args: Dictionary) -> Dictionary:
-        var ruta := String(args.get("ruta", ""))
-        var fuente := String(args.get("fuente", ""))
-        var error_ruta := _validar_ruta_proyecto(ruta, PackedStringArray(["gd"]))
-        if error_ruta != "":
-                return _fail(error_ruta, null, "script_write")
-        if fuente.strip_edges() == "":
-                return _fail("El fuente del script está vacío", null, "script_write")
-        # Análisis estático con lista negra recursiva (§7.3) antes de escribir.
-        var analisis := GodotBridgeAnalysis.analizar(
-                ruta, fuente, func(r: String): return _leer_archivo(r))
-        if not analisis.get("ok", false):
-                return _fail("Análisis estático rechazó el script (§7.3)", {
-                        "errores": analisis.get("errores", []),
-                        "nota": "Cada error trae línea y columna reales; corrige con ese texto, no con suposiciones.",
-                }, "script_write")
-        var ruta_fisica := _ruta_escritura(ruta)
-        DirAccess.make_dir_recursive_absolute(ruta_fisica.get_base_dir())
-        var f := FileAccess.open(ruta_fisica, FileAccess.WRITE)
-        if f == null:
-                return _fail("No se pudo escribir el archivo: %s" % ruta_fisica, null, "script_write")
-        f.store_string(fuente)
-        f.close()
-        # Verify: el archivo existe y re-lee idéntico (PUENTE.md §2.11).
-        var releido := _leer_archivo(ruta)
-        if releido != fuente:
-                return _fail("verify falló: el archivo no re-lee igual que lo escrito", { "ruta_fisica": ruta_fisica }, "script_write")
-        _escrituras += 1
-        return _ok({ "ruta": ruta, "ruta_fisica": ruta_fisica, "lineas": fuente.split("\n").size(), "cargados_analizados": analisis.get("cargados", []) })
+	var ruta := String(args.get("ruta", ""))
+	var fuente := String(args.get("fuente", ""))
+	var error_ruta := _validar_ruta_proyecto(ruta, PackedStringArray(["gd"]))
+	if error_ruta != "":
+		return _fail(error_ruta, null, "script_write")
+	if fuente.strip_edges() == "":
+		return _fail("El fuente del script está vacío", null, "script_write")
+	# Análisis estático con lista negra recursiva (§7.3) antes de escribir.
+	var analisis := GodotBridgeAnalysis.analizar(
+		ruta, fuente, func(r: String): return _leer_archivo(r))
+	if not analisis.get("ok", false):
+		return _fail("Análisis estático rechazó el script (§7.3)", {
+			"errores": analisis.get("errores", []),
+			"nota": "Cada error trae línea y columna reales; corrige con ese texto, no con suposiciones.",
+		}, "script_write")
+	var ruta_fisica := _ruta_escritura(ruta)
+	DirAccess.make_dir_recursive_absolute(ruta_fisica.get_base_dir())
+	var f := FileAccess.open(ruta_fisica, FileAccess.WRITE)
+	if f == null:
+		return _fail("No se pudo escribir el archivo: %s" % ruta_fisica, null, "script_write")
+	f.store_string(fuente)
+	f.close()
+	# Verify: el archivo existe y re-lee idéntico (PUENTE.md §2.11).
+	var releido := _leer_archivo(ruta)
+	if releido != fuente:
+		return _fail("verify falló: el archivo no re-lee igual que lo escrito", { "ruta_fisica": ruta_fisica }, "script_write")
+	_escrituras += 1
+	return _ok({ "ruta": ruta, "ruta_fisica": ruta_fisica, "lineas": fuente.split("\n").size(), "cargados_analizados": analisis.get("cargados", []) })
 
 
 func _t_script_compile(args: Dictionary) -> Dictionary:
@@ -1389,311 +1562,464 @@ func _t_script_attach(args: Dictionary) -> Dictionary:
 	return _ok({ "nodo": str(nodo.get_path()), "ruta_script": ruta_script, "clase_base": base_type })
 
 
+func _t_script_read(args: Dictionary) -> Dictionary:
+	var ruta := String(args.get("ruta", "")).strip_edges()
+	var error_ruta := _validar_ruta_proyecto(ruta, PackedStringArray(["gd", "gdshader", "tres", "tscn", "json", "cfg", "txt"]))
+	if error_ruta != "":
+		return _fail(error_ruta, null, "script_read")
+	if not _archivo_existe(ruta):
+		return _fail("El archivo no existe: %s" % ruta, null, "script_read")
+	var fuente := _leer_archivo(ruta)
+	return _ok({
+		"ruta": ruta,
+		"fuente": fuente,
+		"lineas": fuente.split("\n").size(),
+	})
+
+
+func _t_script_detach(args: Dictionary) -> Dictionary:
+	var ruta_nodo := String(args.get("nodo", "")).strip_edges()
+	if _es_recurso_en_cache(ruta_nodo):
+		return _fail("script_detach solo aplica a un Node del SceneTree, no a un Resource en caché: %s" % ruta_nodo, null, "script_detach")
+	var nodo := _resolver_nodo(ruta_nodo)
+	if nodo == null:
+		return _fail("El nodo no existe: %s" % ruta_nodo, null, "script_detach")
+	nodo.set_script(null)
+	if nodo.get_script() != null:
+		return _fail("verify falló: get_script() sigue devolviendo un script tras set_script(null)", null, "script_detach")
+	_escrituras += 1
+	return _ok({ "nodo": str(nodo.get_path()), "script_adjunto": null })
+
+
+func _listar_archivos_dir(dir_fisico: String, prefijo_virtual: String, ext_filtro: String, recursivo: bool, max_items: int, vistos: Dictionary, salida: Array) -> void:
+	if salida.size() >= max_items:
+		return
+	var da := DirAccess.open(dir_fisico)
+	if da == null:
+		return
+	da.list_dir_begin()
+	var nombre := da.get_next()
+	while nombre != "":
+		if salida.size() >= max_items:
+			break
+		if nombre != "." and nombre != ".." and nombre != ".godot" and nombre != ".git" and nombre != ".import" and nombre != "android":
+			var sub_fisico := dir_fisico.path_join(nombre)
+			var sub_virtual := prefijo_virtual.path_join(nombre)
+			if da.current_is_dir():
+				if recursivo:
+					_listar_archivos_dir(sub_fisico, sub_virtual, ext_filtro, recursivo, max_items, vistos, salida)
+			else:
+				if ext_filtro == "" or nombre.get_extension().to_lower() == ext_filtro.to_lower():
+					if not vistos.has(sub_virtual):
+						vistos[sub_virtual] = true
+						salida.append(sub_virtual)
+		nombre = da.get_next()
+	da.list_dir_end()
+
+
+func _t_project_file_list(args: Dictionary) -> Dictionary:
+	var ruta := String(args.get("ruta", "res://")).strip_edges()
+	if ruta == "":
+		ruta = "res://"
+	if not (ruta.begins_with(PREFIJO_PROYECTO) or ruta.begins_with(PREFIJO_MIRROR)):
+		return _fail("La ruta debe estar dentro de res:// o user://unbound/: %s" % ruta, null, "project_file_list")
+	var ext_filtro := String(args.get("extension", "")).strip_edges().trim_prefix(".")
+	var recursivo := bool(args.get("recursivo", true))
+	var max_items := clampi(int(args.get("max_items", 200)), 1, 1000)
+	var vistos := {}
+	var archivos: Array = []
+	_listar_archivos_dir(ruta, ruta, ext_filtro, recursivo, max_items, vistos, archivos)
+	if ruta.begins_with(PREFIJO_PROYECTO):
+		var espejo := PREFIJO_MIRROR + ruta.substr(PREFIJO_PROYECTO.length() - 1)
+		_listar_archivos_dir(espejo, ruta, ext_filtro, recursivo, max_items, vistos, archivos)
+	archivos.sort()
+	return _ok({
+		"ruta_base": ruta,
+		"archivos": archivos,
+		"total": archivos.size(),
+		"truncado": archivos.size() >= max_items,
+	})
+
+
+func _t_resource_manage(args: Dictionary) -> Dictionary:
+	var accion := String(args.get("accion", "list")).strip_edges().to_lower()
+	match accion:
+		"list":
+			var items: Array = []
+			var keys := _resource_cache.keys()
+			keys.sort()
+			for k in keys:
+				var r = _resource_cache[k]
+				if r is Resource:
+					var res := r as Resource
+					items.append({
+						"id": String(k),
+						"nombre": res.resource_name,
+						"clase": res.get_class(),
+						"resource_path": res.resource_path,
+					})
+			return _ok({ "recursos": items, "total": items.size() })
+		"inspect":
+			var id_ref := String(args.get("id", args.get("ruta", ""))).strip_edges()
+			var res := _resolver_recurso_o_cache(id_ref)
+			if res == null:
+				return _fail("Recurso no encontrado en caché o disco: %s" % id_ref, null, "resource_manage")
+			var props: Array = []
+			for p in res.get_property_list():
+				var usage := int(p.get("usage", 0))
+				if (usage & PROPERTY_USAGE_EDITOR) == 0:
+					continue
+				var pname := String(p.get("name", ""))
+				if pname == "" or pname.begins_with("resource_") or pname == "script":
+					continue
+				props.append({
+					"nombre": pname,
+					"tipo": type_string(int(p.get("type", 0))),
+					"valor": _a_json(res.get(pname)),
+				})
+				if props.size() >= 50:
+					break
+			return _ok({
+				"id": id_ref,
+				"clase": res.get_class(),
+				"resource_name": res.resource_name,
+				"resource_path": res.resource_path,
+				"propiedades": props,
+			})
+		"delete":
+			var id_del := String(args.get("id", args.get("ruta", ""))).strip_edges()
+			var res_del := _resolver_recurso_o_cache(id_del)
+			if res_del == null:
+				return _fail("Recurso no encontrado para borrar: %s" % id_del, null, "resource_manage")
+			var keys_to_erase: Array = []
+			for k in _resource_cache.keys():
+				if _resource_cache[k] == res_del or String(k) == id_del:
+					keys_to_erase.append(k)
+			for k in keys_to_erase:
+				_resource_cache.erase(k)
+			var aliases_to_erase: Array = []
+			for ak in _resource_aliases.keys():
+				if keys_to_erase.has(_resource_aliases[ak]) or String(ak) == id_del:
+					aliases_to_erase.append(ak)
+			for ak in aliases_to_erase:
+				_resource_aliases.erase(ak)
+			_escrituras += 1
+			return _ok({ "eliminado": id_del, "total_cache": _resource_cache.size() })
+		"clear":
+			var previos := _resource_cache.size()
+			_resource_cache.clear()
+			_resource_aliases.clear()
+			_escrituras += 1
+			return _ok({ "limpiados": previos, "total_cache": 0 })
+		_:
+			return _fail("Acción no válida en resource_manage: %s (usa list|inspect|delete|clear)" % accion, null, "resource_manage")
+
+
 func _t_list_allowed_apis(args: Dictionary) -> Dictionary:
-        return _ok({
-                "version": GodotBridgeAnalysis.VERSION_LISTA_NEGRA,
-                "esquema": "lista blanca amplia + lista negra explícita y recursiva (v0.3.1 §21)",
-                "lista_negra": GodotBridgeAnalysis.LISTA_NEGRA_CLASES,
-                "notas": GodotBridgeAnalysis.NOTAS,
-        })
+	return _ok({
+		"version": GodotBridgeAnalysis.VERSION_LISTA_NEGRA,
+		"esquema": "lista blanca amplia + lista negra explícita y recursiva (v0.3.1 §21)",
+		"lista_negra": GodotBridgeAnalysis.LISTA_NEGRA_CLASES,
+		"notas": GodotBridgeAnalysis.NOTAS,
+	})
 
 
 func _t_resource_load(args: Dictionary) -> Dictionary:
-        var ruta := String(args.get("ruta", ""))
-        if not (_archivo_existe(ruta)):
-                return _fail("El recurso no existe: %s" % ruta, null, "resource_load")
-        var ruta_carga := ruta
-        if not ResourceLoader.exists(ruta):
-                var espejo := _ruta_escritura(ruta)
-                if ResourceLoader.exists(espejo):
-                        ruta_carga = espejo
-        var recurso := load(ruta_carga)
-        if recurso == null:
-                return _fail("No se pudo cargar el recurso: %s" % ruta, null, "resource_load")
-        # Verify: recurso != null y tipo esperado (PUENTE.md §2.15).
-        if args.has("tipo") and String(args.get("tipo")) != "":
-                var tipo := String(args.get("tipo"))
-                if recurso.get_class() != tipo and not ClassDB.is_parent_class(recurso.get_class(), tipo):
-                        return _fail("El recurso cargado es %s, no %s" % [recurso.get_class(), tipo], null, "resource_load")
-        return _ok({ "ruta": ruta, "tipo": recurso.get_class() })
+	var ruta := String(args.get("ruta", ""))
+	if not (_archivo_existe(ruta)):
+		return _fail("El recurso no existe: %s" % ruta, null, "resource_load")
+	var ruta_carga := ruta
+	if not ResourceLoader.exists(ruta):
+		var espejo := _ruta_escritura(ruta)
+		if ResourceLoader.exists(espejo):
+			ruta_carga = espejo
+	var recurso := load(ruta_carga)
+	if recurso == null:
+		return _fail("No se pudo cargar el recurso: %s" % ruta, null, "resource_load")
+	# Verify: recurso != null y tipo esperado (PUENTE.md §2.15).
+	if args.has("tipo") and String(args.get("tipo")) != "":
+		var tipo := String(args.get("tipo"))
+		if recurso.get_class() != tipo and not ClassDB.is_parent_class(recurso.get_class(), tipo):
+			return _fail("El recurso cargado es %s, no %s" % [recurso.get_class(), tipo], null, "resource_load")
+	return _ok({ "ruta": ruta, "tipo": recurso.get_class() })
 
 
 func _t_resource_save(args: Dictionary) -> Dictionary:
-        var ruta := String(args.get("ruta", ""))
-        var error_ruta := _validar_ruta_proyecto(ruta, PackedStringArray(["tscn", "tres"]))
-        if error_ruta != "":
-                return _fail(error_ruta, null, "resource_save")
-        var nodo := _resolver_nodo(String(args.get("nodo", "")))
-        if nodo == null and String(args.get("nodo", "")) == "":
-                nodo = get_tree().current_scene
-        if nodo == null:
-                return _fail("No hay nodo que guardar: pasa 'nodo' o deja que sea la escena actual", null, "resource_save")
-        _asignar_owner_recursivo(nodo, nodo)
-        var escena := PackedScene.new()
-        var error_pack := escena.pack(nodo)
-        if error_pack != OK:
-                return _fail("pack() devolvió error: %s" % error_string(error_pack), null, "resource_save")
-        var ruta_fisica := _ruta_escritura(ruta)
-        DirAccess.make_dir_recursive_absolute(ruta_fisica.get_base_dir())
-        var error_guardado := ResourceSaver.save(escena, ruta_fisica)
-        if error_guardado != OK:
-                return _fail("ResourceSaver.save devolvió error: %s" % error_string(error_guardado), null, "resource_save")
-        # Verify: el archivo existe y re-carga sin errores (PUENTE.md §2.16).
-        if not _archivo_existe(ruta) and not FileAccess.file_exists(ruta_fisica):
-                return _fail("verify falló: el archivo no existe tras guardar", { "ruta_fisica": ruta_fisica }, "resource_save")
-        var recargado := load(ruta_fisica)
-        if recargado == null:
-                return _fail("verify falló: el archivo guardado no re-carga", { "ruta_fisica": ruta_fisica }, "resource_save")
-        _escrituras += 1
-        return _ok({ "ruta": ruta, "ruta_fisica": ruta_fisica, "tipo": recargado.get_class() })
+	var ruta := String(args.get("ruta", ""))
+	var error_ruta := _validar_ruta_proyecto(ruta, PackedStringArray(["tscn", "tres"]))
+	if error_ruta != "":
+		return _fail(error_ruta, null, "resource_save")
+	var nodo := _resolver_nodo(String(args.get("nodo", "")))
+	if nodo == null and String(args.get("nodo", "")) == "":
+		nodo = get_tree().current_scene
+	if nodo == null:
+		return _fail("No hay nodo que guardar: pasa 'nodo' o deja que sea la escena actual", null, "resource_save")
+	_asignar_owner_recursivo(nodo, nodo)
+	var escena := PackedScene.new()
+	var error_pack := escena.pack(nodo)
+	if error_pack != OK:
+		return _fail("pack() devolvió error: %s" % error_string(error_pack), null, "resource_save")
+	var ruta_fisica := _ruta_escritura(ruta)
+	DirAccess.make_dir_recursive_absolute(ruta_fisica.get_base_dir())
+	var error_guardado := ResourceSaver.save(escena, ruta_fisica)
+	if error_guardado != OK:
+		return _fail("ResourceSaver.save devolvió error: %s" % error_string(error_guardado), null, "resource_save")
+	# Verify: el archivo existe y re-carga sin errores (PUENTE.md §2.16).
+	if not _archivo_existe(ruta) and not FileAccess.file_exists(ruta_fisica):
+		return _fail("verify falló: el archivo no existe tras guardar", { "ruta_fisica": ruta_fisica }, "resource_save")
+	var recargado := load(ruta_fisica)
+	if recargado == null:
+		return _fail("verify falló: el archivo guardado no re-carga", { "ruta_fisica": ruta_fisica }, "resource_save")
+	_escrituras += 1
+	return _ok({ "ruta": ruta, "ruta_fisica": ruta_fisica, "tipo": recargado.get_class() })
 
 
 func _asignar_owner_recursivo(nodo: Node, propietario: Node) -> void:
-        for hijo in nodo.get_children():
-                if hijo.owner == null:
-                        hijo.owner = propietario
-                _asignar_owner_recursivo(hijo, propietario)
+	for hijo in nodo.get_children():
+		if hijo.owner == null:
+			hijo.owner = propietario
+		_asignar_owner_recursivo(hijo, propietario)
 
 
 func _t_sandbox_restore(args: Dictionary) -> Dictionary:
-        var ruta := String(args.get("ruta", "")).strip_edges()
-        if ruta == "":
-                return _fail("Falta la ruta de la escena a restaurar", null, "sandbox_restore")
-        var ruta_carga := ruta
-        if not ResourceLoader.exists(ruta):
-                var espejo := _ruta_escritura(ruta)
-                if ResourceLoader.exists(espejo) or FileAccess.file_exists(espejo):
-                        ruta_carga = espejo
-        var escena := load(ruta_carga) as PackedScene
-        if escena == null:
-                return _fail("No se pudo cargar el punto de control: %s" % ruta, null, "sandbox_restore")
-        var instancia := escena.instantiate() as Node
-        if instancia == null:
-                return _fail("El punto de control no instancia un Node: %s" % ruta, null, "sandbox_restore")
-        var root := get_tree().root
-        var previo := root.get_node_or_null(NodePath("VertilSandbox"))
-        if previo != null:
-                root.remove_child(previo)
-                previo.free()
-        instancia.name = "VertilSandbox"
-        root.add_child(instancia)
-        if not instancia.is_inside_tree():
-                return _fail("verify falló: VertilSandbox no quedó en el árbol", null, "sandbox_restore")
-        _escrituras += 1
-        _notificar_mutacion("sandbox_restore", args)
-        return _ok({ "ruta": ruta, "nodo": str(instancia.get_path()), "hijos": instancia.get_child_count() })
+	var ruta := String(args.get("ruta", "")).strip_edges()
+	if ruta == "":
+		return _fail("Falta la ruta de la escena a restaurar", null, "sandbox_restore")
+	var ruta_carga := ruta
+	if not ResourceLoader.exists(ruta):
+		var espejo := _ruta_escritura(ruta)
+		if ResourceLoader.exists(espejo) or FileAccess.file_exists(espejo):
+			ruta_carga = espejo
+	var escena := load(ruta_carga) as PackedScene
+	if escena == null:
+		return _fail("No se pudo cargar el punto de control: %s" % ruta, null, "sandbox_restore")
+	var instancia := escena.instantiate() as Node
+	if instancia == null:
+		return _fail("El punto de control no instancia un Node: %s" % ruta, null, "sandbox_restore")
+	var root := get_tree().root
+	var previo := root.get_node_or_null(NodePath("VertilSandbox"))
+	if previo != null:
+		root.remove_child(previo)
+		previo.free()
+	instancia.name = "VertilSandbox"
+	root.add_child(instancia)
+	if not instancia.is_inside_tree():
+		return _fail("verify falló: VertilSandbox no quedó en el árbol", null, "sandbox_restore")
+	_escrituras += 1
+	_notificar_mutacion("sandbox_restore", args)
+	return _ok({ "ruta": ruta, "nodo": str(instancia.get_path()), "hijos": instancia.get_child_count() })
 
 
 func _t_project_settings_get(args: Dictionary) -> Dictionary:
-        var clave := String(args.get("clave", ""))
-        if not ProjectSettings.has_setting(clave):
-                return _fail("La clave no existe en ProjectSettings: %s" % clave, null, "project_settings_get")
-        return _ok({ "clave": clave, "valor": _a_json(ProjectSettings.get_setting(clave)) })
+	var clave := String(args.get("clave", ""))
+	if not ProjectSettings.has_setting(clave):
+		return _fail("La clave no existe en ProjectSettings: %s" % clave, null, "project_settings_get")
+	return _ok({ "clave": clave, "valor": _a_json(ProjectSettings.get_setting(clave)) })
 
 
 func _t_project_settings_set(args: Dictionary) -> Dictionary:
-        var clave := String(args.get("clave", ""))
-        if clave == "":
-                return _fail("Falta la clave de ProjectSettings", null, "project_settings_set")
-        var valor := _a_variant(args.get("valor"))
-        var tenia := ProjectSettings.has_setting(clave)
-        var viejo: Variant = ProjectSettings.get_setting(clave) if tenia else null
-        ProjectSettings.set_setting(clave, valor)
-        # Verify: lectura posterior == valor (PUENTE.md §2.18).
-        var leido: Variant = ProjectSettings.get_setting(clave)
-        if not _variantes_iguales(leido, valor):
-                return _fail("verify falló: la clave quedó con otro valor", {
-                        "esperado": _a_json(valor), "leido": _a_json(leido),
-                }, "project_settings_set")
-        var error_save := ProjectSettings.save()
-        var nota_persistencia := "persistido en project.godot"
-        if error_save != OK:
-                nota_persistencia = "guardado en memoria; res:// es de solo lectura en el dispositivo y la persistencia real va por el punto de control (§9.3)"
-        if not tenia or not _variantes_iguales(viejo, leido):
-                _ajustes_cambiados += 1
-        return _ok({ "clave": clave, "valor": _a_json(leido), "persistencia": nota_persistencia })
+	var clave := String(args.get("clave", ""))
+	if clave == "":
+		return _fail("Falta la clave de ProjectSettings", null, "project_settings_set")
+	var valor := _a_variant(args.get("valor"))
+	var tenia := ProjectSettings.has_setting(clave)
+	var viejo: Variant = ProjectSettings.get_setting(clave) if tenia else null
+	ProjectSettings.set_setting(clave, valor)
+	# Verify: lectura posterior == valor (PUENTE.md §2.18).
+	var leido: Variant = ProjectSettings.get_setting(clave)
+	if not _variantes_iguales(leido, valor):
+		return _fail("verify falló: la clave quedó con otro valor", {
+			"esperado": _a_json(valor), "leido": _a_json(leido),
+		}, "project_settings_set")
+	var error_save := ProjectSettings.save()
+	var nota_persistencia := "persistido en project.godot"
+	if error_save != OK:
+		nota_persistencia = "guardado en memoria; res:// es de solo lectura en el dispositivo y la persistencia real va por el punto de control (§9.3)"
+	if not tenia or not _variantes_iguales(viejo, leido):
+		_ajustes_cambiados += 1
+	return _ok({ "clave": clave, "valor": _a_json(leido), "persistencia": nota_persistencia })
 
 
 func _t_game_run(args: Dictionary) -> Dictionary:
-        if _contenedor_partida != null:
-                return _fail("Ya hay una partida en ejecución; llama game_stop primero", { "escena_actual": _ruta_partida }, "game_run")
-        var ruta_escena := String(args.get("escena", ""))
-        if ruta_escena == "":
-                ruta_escena = String(ProjectSettings.get_setting("run/main_scene", "res://main/main.tscn"))
-        if not _archivo_existe(ruta_escena) and not ResourceLoader.exists(ruta_escena):
-                return _fail("La escena no existe: %s" % ruta_escena, null, "game_run")
-        var escena := load(ruta_escena) as PackedScene
-        if escena == null:
-                escena = load(_ruta_escritura(ruta_escena)) as PackedScene
-        if escena == null:
-                return _fail("No se pudo cargar la escena como PackedScene: %s" % ruta_escena, null, "game_run")
-        var instancia := escena.instantiate() as Node
-        if instancia == null:
-                return _fail("La escena no instancia a un Node: %s" % ruta_escena, null, "game_run")
-        _contenedor_partida = Node.new()
-        _contenedor_partida.name = "GameRoot"
-        get_tree().root.add_child(_contenedor_partida)
-        _contenedor_partida.add_child(instancia)
-        _ruta_partida = ruta_escena
-        # Verify: proceso arriba — la instancia está viva en el árbol (PUENTE.md §2.19).
-        if not instancia.is_inside_tree():
-                return _fail("verify falló: la instancia no quedó en el árbol", null, "game_run")
-        _escrituras += 1
-        # Parada automática opcional.
-        var segundos := float(args.get("segundos_max", 0.0))
-        if segundos > 0.0:
-                _run_id += 1
-                var id_actual := _run_id
-                get_tree().create_timer(segundos).timeout.connect(func():
-                        if id_actual == _run_id and _contenedor_partida != null:
-                                _t_game_stop({}))
-        return _ok({ "escena": ruta_escena, "ruta_instancia": str(instancia.get_path()), "parada_automatica_s": segundos })
+	if _contenedor_partida != null:
+		return _fail("Ya hay una partida en ejecución; llama game_stop primero", { "escena_actual": _ruta_partida }, "game_run")
+	var ruta_escena := String(args.get("escena", ""))
+	if ruta_escena == "":
+		ruta_escena = String(ProjectSettings.get_setting("run/main_scene", "res://main/main.tscn"))
+	if not _archivo_existe(ruta_escena) and not ResourceLoader.exists(ruta_escena):
+		return _fail("La escena no existe: %s" % ruta_escena, null, "game_run")
+	var escena := load(ruta_escena) as PackedScene
+	if escena == null:
+		escena = load(_ruta_escritura(ruta_escena)) as PackedScene
+	if escena == null:
+		return _fail("No se pudo cargar la escena como PackedScene: %s" % ruta_escena, null, "game_run")
+	var instancia := escena.instantiate() as Node
+	if instancia == null:
+		return _fail("La escena no instancia a un Node: %s" % ruta_escena, null, "game_run")
+	_contenedor_partida = Node.new()
+	_contenedor_partida.name = "GameRoot"
+	get_tree().root.add_child(_contenedor_partida)
+	_contenedor_partida.add_child(instancia)
+	_ruta_partida = ruta_escena
+	# Verify: proceso arriba — la instancia está viva en el árbol (PUENTE.md §2.19).
+	if not instancia.is_inside_tree():
+		return _fail("verify falló: la instancia no quedó en el árbol", null, "game_run")
+	_escrituras += 1
+	# Parada automática opcional.
+	var segundos := float(args.get("segundos_max", 0.0))
+	if segundos > 0.0:
+		_run_id += 1
+		var id_actual := _run_id
+		get_tree().create_timer(segundos).timeout.connect(func():
+			if id_actual == _run_id and _contenedor_partida != null:
+				_t_game_stop({}))
+	return _ok({ "escena": ruta_escena, "ruta_instancia": str(instancia.get_path()), "parada_automatica_s": segundos })
 
 
 func _t_game_stop(args: Dictionary) -> Dictionary:
-        if _contenedor_partida == null:
-                return _fail("No hay partida en ejecución", null, "game_stop")
-        _run_id += 1
-        _contenedor_partida.free()
-        _contenedor_partida = null
-        var parada := _ruta_partida
-        _ruta_partida = ""
-        # Verify: proceso detenido y limpio (PUENTE.md §2.20).
-        if get_tree().root.get_node_or_null(NodePath("GameRoot")) != null:
-                return _fail("verify falló: GameRoot sigue en el árbol", null, "game_stop")
-        _escrituras += 1
-        return _ok({ "escena_detenida": parada })
+	if _contenedor_partida == null:
+		return _fail("No hay partida en ejecución", null, "game_stop")
+	_run_id += 1
+	_contenedor_partida.free()
+	_contenedor_partida = null
+	var parada := _ruta_partida
+	_ruta_partida = ""
+	# Verify: proceso detenido y limpio (PUENTE.md §2.20).
+	if get_tree().root.get_node_or_null(NodePath("GameRoot")) != null:
+		return _fail("verify falló: GameRoot sigue en el árbol", null, "game_stop")
+	_escrituras += 1
+	return _ok({ "escena_detenida": parada })
 
 
 func _t_game_errors(args: Dictionary) -> Dictionary:
-        # Responde siempre, aunque sea vacío (PUENTE.md §2.21).
-        var desde := int(args.get("desde", 0))
-        if desde < 0 or desde > _errores.size():
-                desde = 0
-        return _ok({
-                "desde": desde,
-                "total": _errores.size(),
-                "errores": _a_json(_errores.slice(desde)),
-                "nota": "el puente registra errores de herramientas y de ejecución de partidas; los errores de parseo y runtime completos van al log del motor (logcat en Android)",
-        })
+	# Responde siempre, aunque sea vacío (PUENTE.md §2.21).
+	var desde := int(args.get("desde", 0))
+	if desde < 0 or desde > _errores.size():
+		desde = 0
+	return _ok({
+		"desde": desde,
+		"total": _errores.size(),
+		"errores": _a_json(_errores.slice(desde)),
+		"nota": "el puente registra errores de herramientas y de ejecución de partidas; los errores de parseo y runtime completos van al log del motor (logcat en Android)",
+	})
 
 
 func _t_game_capture(args: Dictionary) -> Dictionary:
-        if DisplayServer.get_name() == "headless":
-                return _fail("captura no disponible sin render (headless); el verify en CI se hace con run_headless_test y en el teléfono con este método", null, "game_capture")
-        var imagen := get_viewport().get_texture().get_image()
-        if imagen == null or imagen.is_empty():
-                return _fail("La captura llegó vacía", null, "game_capture")
-        # Verify: imagen no vacía y no negra (heurística de histograma, PUENTE.md §2.22).
-        var ancho := imagen.get_width()
-        var alto := imagen.get_height()
-        var paso_x := maxi(1, int(ancho / 48.0))
-        var paso_y := maxi(1, int(alto / 48.0))
-        var suma := 0.0
-        var muestras := 0
-        var minimo := 1.0
-        var maximo := 0.0
-        for y in range(0, alto, paso_y):
-                for x in range(0, ancho, paso_x):
-                        var brillo := imagen.get_pixel(x, y).get_luminance()
-                        suma += brillo
-                        muestras += 1
-                        minimo = minf(minimo, brillo)
-                        maximo = maxf(maximo, brillo)
-        var brillo_medio := suma / maxi(muestras, 1)
-        if brillo_medio < 0.02 and maximo - minimo < 0.05:
-                return _fail("La captura parece negra (brillo medio %.3f, variación %.3f)" % [brillo_medio, maximo - minimo], null, "game_capture")
-        var ruta := String(args.get("ruta", "%s/capturas/captura_%d.png" % [PREFIJO_MIRROR, Time.get_ticks_msec()]))
-        var ruta_fisica := _ruta_escritura(ruta)
-        DirAccess.make_dir_recursive_absolute(ruta_fisica.get_base_dir())
-        var error_save := imagen.save_png(ruta_fisica)
-        return _ok({
-                "ancho": ancho,
-                "alto": alto,
-                "brillo_medio": brillo_medio,
-                "variacion": maximo - minimo,
-                "ruta": ruta_fisica,
-                "guardado": error_save == OK,
-        })
+	if DisplayServer.get_name() == "headless":
+		return _fail("captura no disponible sin render (headless); el verify en CI se hace con run_headless_test y en el teléfono con este método", null, "game_capture")
+	var imagen := get_viewport().get_texture().get_image()
+	if imagen == null or imagen.is_empty():
+		return _fail("La captura llegó vacía", null, "game_capture")
+	# Verify: imagen no vacía y no negra (heurística de histograma, PUENTE.md §2.22).
+	var ancho := imagen.get_width()
+	var alto := imagen.get_height()
+	var paso_x := maxi(1, int(ancho / 48.0))
+	var paso_y := maxi(1, int(alto / 48.0))
+	var suma := 0.0
+	var muestras := 0
+	var minimo := 1.0
+	var maximo := 0.0
+	for y in range(0, alto, paso_y):
+		for x in range(0, ancho, paso_x):
+			var brillo := imagen.get_pixel(x, y).get_luminance()
+			suma += brillo
+			muestras += 1
+			minimo = minf(minimo, brillo)
+			maximo = maxf(maximo, brillo)
+	var brillo_medio := suma / maxi(muestras, 1)
+	if brillo_medio < 0.02 and maximo - minimo < 0.05:
+		return _fail("La captura parece negra (brillo medio %.3f, variación %.3f)" % [brillo_medio, maximo - minimo], null, "game_capture")
+	var ruta := String(args.get("ruta", "%s/capturas/captura_%d.png" % [PREFIJO_MIRROR, Time.get_ticks_msec()]))
+	var ruta_fisica := _ruta_escritura(ruta)
+	DirAccess.make_dir_recursive_absolute(ruta_fisica.get_base_dir())
+	var error_save := imagen.save_png(ruta_fisica)
+	return _ok({
+		"ancho": ancho,
+		"alto": alto,
+		"brillo_medio": brillo_medio,
+		"variacion": maximo - minimo,
+		"ruta": ruta_fisica,
+		"guardado": error_save == OK,
+	})
 
 
 func _t_game_input(args: Dictionary) -> Dictionary:
-        if _contenedor_partida == null:
-                return _fail("No hay partida en ejecución; game_input requiere game_run", null, "game_input")
-        var accion := String(args.get("accion", ""))
-        if accion == "":
-                return _fail("Falta la acción de input", null, "game_input")
-        var params: Dictionary = args.get("params", {}) if args.get("params", {}) is Dictionary else {}
-        var evento := InputEventAction.new()
-        evento.action = accion
-        evento.pressed = bool(params.get("presionado", true))
-        evento.strength = float(_num(params.get("fuerza", 1.0)))
-        Input.parse_input_event(evento)
-        # Espera a que el evento y la física procesen el cambio.
-        for i in 4:
-                await get_tree().process_frame
-        var estado_input: Variant = null
-        if InputMap.has_action(accion):
-                estado_input = Input.is_action_pressed(accion)
-        var evidencia := { "accion": accion, "presionado": evento.pressed, "estado_input": estado_input }
-        if args.has("cambio_esperado") and args.get("cambio_esperado") is Dictionary and args.get("cambio_esperado").size() > 0:
-                var esperado: Dictionary = args.get("cambio_esperado")
-                var nodo := _resolver_nodo(String(esperado.get("ruta", "")))
-                if nodo == null:
-                        return _fail("La ruta del cambio esperado no existe: %s" % String(esperado.get("ruta", "")), evidencia, "game_input")
-                var propiedad := String(esperado.get("propiedad", ""))
-                var valor_leido = nodo.get(propiedad)
-                var valor_esperado := _a_variant(esperado.get("valor"))
-                if not _variantes_iguales(valor_leido, valor_esperado):
-                        return _fail("El estado no cambió como se esperaba tras la acción", {
-                                "propiedad": propiedad,
-                                "leido": _a_json(valor_leido),
-                                "esperado": _a_json(valor_esperado),
-                        }, "game_input")
-                evidencia["cambio_verificado"] = { "propiedad": propiedad, "valor": _a_json(valor_leido) }
-        return _ok(evidencia)
+	if _contenedor_partida == null:
+		return _fail("No hay partida en ejecución; game_input requiere game_run", null, "game_input")
+	var accion := String(args.get("accion", ""))
+	if accion == "":
+		return _fail("Falta la acción de input", null, "game_input")
+	var params: Dictionary = args.get("params", {}) if args.get("params", {}) is Dictionary else {}
+	var evento := InputEventAction.new()
+	evento.action = accion
+	evento.pressed = bool(params.get("presionado", true))
+	evento.strength = float(_num(params.get("fuerza", 1.0)))
+	Input.parse_input_event(evento)
+	# Espera a que el evento y la física procesen el cambio.
+	for i in 4:
+		await get_tree().process_frame
+	var estado_input: Variant = null
+	if InputMap.has_action(accion):
+		estado_input = Input.is_action_pressed(accion)
+	var evidencia := { "accion": accion, "presionado": evento.pressed, "estado_input": estado_input }
+	if args.has("cambio_esperado") and args.get("cambio_esperado") is Dictionary and args.get("cambio_esperado").size() > 0:
+		var esperado: Dictionary = args.get("cambio_esperado")
+		var nodo := _resolver_nodo(String(esperado.get("ruta", "")))
+		if nodo == null:
+			return _fail("La ruta del cambio esperado no existe: %s" % String(esperado.get("ruta", "")), evidencia, "game_input")
+		var propiedad := String(esperado.get("propiedad", ""))
+		var valor_leido = nodo.get(propiedad)
+		var valor_esperado := _a_variant(esperado.get("valor"))
+		if not _variantes_iguales(valor_leido, valor_esperado):
+			return _fail("El estado no cambió como se esperaba tras la acción", {
+				"propiedad": propiedad,
+				"leido": _a_json(valor_leido),
+				"esperado": _a_json(valor_esperado),
+			}, "game_input")
+		evidencia["cambio_verificado"] = { "propiedad": propiedad, "valor": _a_json(valor_leido) }
+	return _ok(evidencia)
 
 
 func _t_run_headless_test(args: Dictionary) -> Dictionary:
-        if _contenedor_partida != null:
-                return _fail("Hay una partida en ejecución; llama game_stop antes del test headless", null, "run_headless_test")
-        var ruta_escena := String(args.get("escena", ""))
-        if ruta_escena == "":
-                return _fail("Falta la escena del test headless", null, "run_headless_test")
-        if not _archivo_existe(ruta_escena) and not ResourceLoader.exists(ruta_escena):
-                return _fail("La escena no existe: %s" % ruta_escena, null, "run_headless_test")
-        var escena := load(ruta_escena) as PackedScene
-        if escena == null:
-                escena = load(_ruta_escritura(ruta_escena)) as PackedScene
-        if escena == null:
-                return _fail("No se pudo cargar la escena: %s" % ruta_escena, null, "run_headless_test")
-        var segundos := maxf(0.2, float(args.get("segundos", 2.0)))
-        var objetivo_fps := float(args.get("objetivo_fps", 0.0))
-        var errores_antes := _errores.size()
-        var frames_antes := Engine.get_process_frames()
-        var instancia := escena.instantiate() as Node
-        _contenedor_partida = Node.new()
-        _contenedor_partida.name = "GameRoot"
-        get_tree().root.add_child(_contenedor_partida)
-        _contenedor_partida.add_child(instancia)
-        await get_tree().create_timer(segundos).timeout
-        var frames := Engine.get_process_frames() - frames_antes
-        var fps_medio := frames / segundos
-        var errores_durante := _errores.slice(errores_antes)
-        _contenedor_partida.free()
-        _contenedor_partida = null
-        var evidencia := {
-                "escena": ruta_escena,
-                "segundos": segundos,
-                "frames": frames,
-                "fps_medio": fps_medio,
-                "objetivo_fps": objetivo_fps,
-                "errores": _a_json(errores_durante),
-                "nota_fps": "en headless los frames corren sin vsync; el gate de FPS real se mide en el teléfono (Fase 0)",
-        }
-        # Verify: sin errores; FPS >= objetivo si se mide (PUENTE.md §2.24).
-        if not errores_durante.is_empty():
-                return _fail("El test headless recolectó errores", evidencia, "run_headless_test")
-        if objetivo_fps > 0.0 and fps_medio < objetivo_fps:
-                return _fail("FPS por debajo del objetivo (%.1f < %.1f)" % [fps_medio, objetivo_fps], evidencia, "run_headless_test")
-        return _ok(evidencia)
+	if _contenedor_partida != null:
+		return _fail("Hay una partida en ejecución; llama game_stop antes del test headless", null, "run_headless_test")
+	var ruta_escena := String(args.get("escena", ""))
+	if ruta_escena == "":
+		return _fail("Falta la escena del test headless", null, "run_headless_test")
+	if not _archivo_existe(ruta_escena) and not ResourceLoader.exists(ruta_escena):
+		return _fail("La escena no existe: %s" % ruta_escena, null, "run_headless_test")
+	var escena := load(ruta_escena) as PackedScene
+	if escena == null:
+		escena = load(_ruta_escritura(ruta_escena)) as PackedScene
+	if escena == null:
+		return _fail("No se pudo cargar la escena: %s" % ruta_escena, null, "run_headless_test")
+	var segundos := maxf(0.2, float(args.get("segundos", 2.0)))
+	var objetivo_fps := float(args.get("objetivo_fps", 0.0))
+	var errores_antes := _errores.size()
+	var frames_antes := Engine.get_process_frames()
+	var instancia := escena.instantiate() as Node
+	_contenedor_partida = Node.new()
+	_contenedor_partida.name = "GameRoot"
+	get_tree().root.add_child(_contenedor_partida)
+	_contenedor_partida.add_child(instancia)
+	await get_tree().create_timer(segundos).timeout
+	var frames := Engine.get_process_frames() - frames_antes
+	var fps_medio := frames / segundos
+	var errores_durante := _errores.slice(errores_antes)
+	_contenedor_partida.free()
+	_contenedor_partida = null
+	var evidencia := {
+		"escena": ruta_escena,
+		"segundos": segundos,
+		"frames": frames,
+		"fps_medio": fps_medio,
+		"objetivo_fps": objetivo_fps,
+		"errores": _a_json(errores_durante),
+		"nota_fps": "en headless los frames corren sin vsync; el gate de FPS real se mide en el teléfono (Fase 0)",
+	}
+	# Verify: sin errores; FPS >= objetivo si se mide (PUENTE.md §2.24).
+	if not errores_durante.is_empty():
+		return _fail("El test headless recolectó errores", evidencia, "run_headless_test")
+	if objetivo_fps > 0.0 and fps_medio < objetivo_fps:
+		return _fail("FPS por debajo del objetivo (%.1f < %.1f)" % [fps_medio, objetivo_fps], evidencia, "run_headless_test")
+	return _ok(evidencia)

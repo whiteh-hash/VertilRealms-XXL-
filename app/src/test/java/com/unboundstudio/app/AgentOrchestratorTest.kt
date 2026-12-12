@@ -112,15 +112,37 @@ class AgentOrchestratorTest {
     }
 
     @Test
-    fun tool_catalog_covers_all_81_tools_and_auto_scope_bounds_selection() {
-        assertEquals(81, BridgeToolCatalog.allTools.size)
-        assertTrue(BridgeToolCatalog.allTools.any { it.name == "resource_create" })
+    fun tool_catalog_covers_all_90_tools_and_auto_scope_bounds_selection() {
+        assertEquals(90, BridgeToolCatalog.allTools.size)
+        val expectedNewTools = listOf(
+            "resource_create",
+            "node_duplicate",
+            "scene_instantiate",
+            "node_disconnect_signal",
+            "node_group_manage",
+            "script_read",
+            "script_detach",
+            "project_file_list",
+            "resource_manage",
+            "sandbox_restore",
+        )
+        for (toolName in expectedNewTools) {
+            assertTrue("Missing tool: $toolName", BridgeToolCatalog.allTools.any { it.name == toolName })
+        }
+
+        val connectSig = BridgeToolCatalog.allTools.first { it.name == "node_connect_signal" }
+        val connectProps = connectSig.parametersSchema.getJSONObject("properties")
+        assertTrue(connectProps.has("senal"))
+        assertFalse(connectProps.has("señal"))
+        assertTrue(connectSig.parametersSchema.getJSONArray("required").toString().contains("\"senal\""))
+
         val autoWorldTools = BridgeToolCatalog.selectTools("Crea un mundo streaming con biomas", AgentToolScope.AUTO)
         assertTrue(autoWorldTools.size in 20..34)
         assertTrue(autoWorldTools.any { it.name == "chunk_stream_configure" })
         assertTrue(autoWorldTools.any { it.name == "scene_tree_walk" })
         assertTrue(autoWorldTools.any { it.name == "studio_camera_control" })
         assertTrue(autoWorldTools.any { it.name == "resource_create" })
+        assertTrue(autoWorldTools.any { it.name == "game_capture" })
 
         val autoAssetTools = BridgeToolCatalog.selectTools("Importa modelo gltf con cielo hdri", AgentToolScope.AUTO)
         assertTrue(autoAssetTools.size in 20..34)
@@ -129,7 +151,21 @@ class AgentOrchestratorTest {
         assertTrue(autoAssetTools.any { it.name == "asset_apply_hdri" })
         assertTrue(autoAssetTools.any { it.name == "resource_create" })
 
-        assertEquals(81, BridgeToolCatalog.selectTools("cualquiera", AgentToolScope.ALL_62).size)
+        val autoDebugTools = BridgeToolCatalog.selectTools(
+            "Lee el script del jugador, duplica la escena, gestiona grupos, ajusta material y restaura sandbox",
+            AgentToolScope.AUTO,
+        )
+        assertTrue(autoDebugTools.size in 20..34)
+        assertTrue(autoDebugTools.any { it.name == "script_read" })
+        assertTrue(autoDebugTools.any { it.name == "project_file_list" })
+        assertTrue(autoDebugTools.any { it.name == "node_duplicate" })
+        assertTrue(autoDebugTools.any { it.name == "scene_instantiate" })
+        assertTrue(autoDebugTools.any { it.name == "node_group_manage" })
+        assertTrue(autoDebugTools.any { it.name == "material_set_param" })
+        assertTrue(autoDebugTools.any { it.name == "resource_manage" })
+        assertTrue(autoDebugTools.any { it.name == "sandbox_restore" })
+
+        assertEquals(90, BridgeToolCatalog.selectTools("cualquiera", AgentToolScope.ALL_62).size)
     }
 
     @Test

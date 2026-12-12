@@ -4,8 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Catálogo tipado de las 81 herramientas (Capa 0 + Capa 1 + Fase 2 + Fase 3 + Fase 5 Universal Assets) de GodotBridge (PUENTE.md v1.4):
- * - Capa 0: 25 genéricos de reflexión + ping + studio_camera_control (27)
+ * Catálogo tipado de las 90 herramientas (Capa 0 + Capa 1 + Fase 2 + Fase 3 + Fase 5 Universal Assets) de GodotBridge (PUENTE.md v1.4):
+ * - Capa 0: 34 genéricos de reflexión + ping + studio_camera_control + sandbox_restore (36)
  * - Capa 1 (§3.1): 11 compuestos universales sobre los 6 Servicios Base
  * - Capa 1 (§3.2): 5 bloques Opt-In
  * - Fase 2 (§4): 14 herramientas de presentación, shaders, PBR, animación y audio 2D/3D
@@ -148,8 +148,55 @@ object BridgeToolCatalog {
             )
         }
 
+        if (lower.contains("script") || lower.contains("gdscript") || lower.contains("codigo") ||
+            lower.contains("código") || lower.contains("leer") || lower.contains("archivo") ||
+            lower.contains("proyecto") || lower.contains("carpeta") || lower.contains("depurar") ||
+            lower.contains("debug") || lower.contains("error")
+        ) {
+            triggeredNames.addAll(listOf("script_read", "script_detach", "project_file_list"))
+        }
+        if (lower.contains("duplica") || lower.contains("clon") || lower.contains("escena") ||
+            lower.contains("prefab") || lower.contains("instanc") || lower.contains("grupo") ||
+            lower.contains("group") || lower.contains("señal") || lower.contains("senal") ||
+            lower.contains("desconect")
+        ) {
+            triggeredNames.addAll(
+                listOf("node_duplicate", "scene_instantiate", "node_group_manage", "node_disconnect_signal"),
+            )
+        }
+        if (lower.contains("material") || lower.contains("recurso") || lower.contains("resource") ||
+            lower.contains("color") || lower.contains("pbr") || lower.contains("cache") ||
+            lower.contains("caché")
+        ) {
+            triggeredNames.addAll(listOf("material_set_param", "resource_manage"))
+        }
+        if (lower.contains("captura") || lower.contains("visual") || lower.contains("ver") ||
+            lower.contains("input") || lower.contains("prueba") || lower.contains("probar") ||
+            lower.contains("flujo") || lower.contains("estado")
+        ) {
+            triggeredNames.addAll(listOf("game_capture", "game_input", "flow_transition_define"))
+        }
+        if (lower.contains("ajuste") || lower.contains("config") || lower.contains("project") ||
+            lower.contains("ventana") || lower.contains("orientacion") || lower.contains("fps")
+        ) {
+            triggeredNames.addAll(listOf("project_settings_get", "project_settings_set", "project_metadata_set"))
+        }
+        if (lower.contains("restaurar") || lower.contains("checkpoint") || lower.contains("sandbox") ||
+            lower.contains("revertir")
+        ) {
+            triggeredNames.add("sandbox_restore")
+        }
+
         val recommendedDefaults = listOf(
+            "game_capture",
             "studio_camera_control",
+            "scene_instantiate",
+            "node_duplicate",
+            "script_read",
+            "project_file_list",
+            "material_set_param",
+            "resource_manage",
+            "node_group_manage",
             "test_run_design_checks",
             "environment_setup",
             "light_setup_shadows",
@@ -193,6 +240,31 @@ object BridgeToolCatalog {
         tool("node_delete", "capa0", "Elimina un nodo existente del árbol de escena.", obj("ruta" to strProp("Ruta completa del nodo")), req("ruta")),
         tool("node_reparent", "capa0", "Mueve un nodo a otro nodo padre.", obj("ruta" to strProp("Ruta del nodo"), "nuevo_padre" to strProp("Ruta del nuevo padre")), req("ruta", "nuevo_padre")),
         tool(
+            "node_duplicate",
+            "capa0",
+            "Duplica un nodo existente en el árbol conservando hijos, señales, grupos y scripts.",
+            obj(
+                "ruta" to strProp("Ruta del nodo origen"),
+                "nuevo_padre" to strProp("Ruta del padre destino opcional (por defecto mismo padre)"),
+                "nuevo_nombre" to strProp("Nombre opcional para la copia"),
+            ),
+            req("ruta"),
+        ),
+        tool(
+            "scene_instantiate",
+            "capa0",
+            "Instancia una subescena .tscn/.scn dentro del árbol vivo (por defecto bajo /root/VertilSandbox).",
+            obj(
+                "ruta_escena" to strProp("Ruta de la escena .tscn/.scn"),
+                "padre" to strProp("Ruta del padre opcional (por defecto /root/VertilSandbox)"),
+                "nombre" to strProp("Nombre opcional de la instancia"),
+                "position" to anyProp("Vector3 opcional de posición inicial"),
+                "rotation_degrees" to anyProp("Vector3 opcional de rotación en grados"),
+                "scale" to anyProp("Vector3 opcional de escala"),
+            ),
+            req("ruta_escena"),
+        ),
+        tool(
             "node_set_property",
             "capa0",
             "Asigna una propiedad en un nodo vivo o recurso en caché (res_mem://<nombre>) y verifica su lectura. Convierte strings/arrays/\$type a Vector3, Vector2, Color, Quaternion, BoxMesh, SphereMesh, CylinderMesh, CapsuleMesh, PlaneMesh, StandardMaterial3D, ShaderMaterial o Shader.",
@@ -203,13 +275,13 @@ object BridgeToolCatalog {
             ),
             req("ruta", "propiedad", "valor"),
         ),
-        tool("node_get_property", "capa0", "Lee el valor real de una propiedad en un nodo.", obj("ruta" to strProp("Ruta del nodo"), "propiedad" to strProp("Nombre de propiedad")), req("ruta", "propiedad")),
+        tool("node_get_property", "capa0", "Lee el valor real de una propiedad en un nodo o recurso en caché.", obj("ruta" to strProp("Ruta del nodo o ID de recurso"), "propiedad" to strProp("Nombre de propiedad")), req("ruta", "propiedad")),
         tool(
             "node_call_method",
             "capa0",
-            "Invoca un método en un nodo del árbol.",
+            "Invoca un método en un nodo del árbol o recurso en caché.",
             obj(
-                "ruta" to strProp("Ruta del nodo"),
+                "ruta" to strProp("Ruta del nodo o ID de recurso"),
                 "metodo" to strProp("Nombre del método"),
                 "args" to arrAnyProp("Lista de argumentos"),
             ),
@@ -221,11 +293,36 @@ object BridgeToolCatalog {
             "Conecta una señal entre emisor y receptor.",
             obj(
                 "emisor" to strProp("Ruta del nodo emisor"),
-                "señal" to strProp("Nombre de la señal"),
+                "senal" to strProp("Nombre de la señal (sin ñ)"),
                 "receptor" to strProp("Ruta del nodo receptor"),
                 "metodo" to strProp("Método destino en el receptor"),
             ),
-            req("emisor", "señal", "receptor", "metodo"),
+            req("emisor", "senal", "receptor", "metodo"),
+        ),
+        tool(
+            "node_disconnect_signal",
+            "capa0",
+            "Desconecta una señal activa o lista conexiones de una señal (listar=true).",
+            obj(
+                "emisor" to strProp("Ruta del nodo emisor"),
+                "senal" to strProp("Nombre de la señal"),
+                "receptor" to strProp("Ruta del nodo receptor"),
+                "metodo" to strProp("Método destino en el receptor"),
+                "listar" to boolProp("Si es true, lista las conexiones activas de esa señal sin desconectar"),
+            ),
+            req("emisor", "senal"),
+        ),
+        tool(
+            "node_group_manage",
+            "capa0",
+            "Gestiona grupos de nodos en Godot (add, remove, list, find).",
+            obj(
+                "accion" to strProp("add|remove|list|find"),
+                "ruta" to strProp("Ruta del nodo (para add|remove|list)"),
+                "grupo" to strProp("Nombre del grupo (para add|remove|find)"),
+                "persistente" to boolProp("Si es true al añadir, persiste al empaquetar escena"),
+            ),
+            req("accion"),
         ),
         tool(
             "script_write",
@@ -234,8 +331,21 @@ object BridgeToolCatalog {
             obj("ruta" to strProp("Ruta en res://scripts/...gd"), "fuente" to strProp("Código GDScript completo")),
             req("ruta", "fuente"),
         ),
+        tool("script_read", "capa0", "Lee el contenido de un archivo .gd/.gdshader/.tres/.tscn/.json del proyecto.", obj("ruta" to strProp("Ruta en res:// o user://unbound/")), req("ruta")),
         tool("script_compile", "capa0", "Compila un script GDScript y devuelve errores reales de línea y columna si existen.", obj("ruta" to strProp("Ruta del .gd")), req("ruta")),
         tool("script_attach", "capa0", "Adjunta un script GDScript compilado a un nodo existente.", obj("nodo" to strProp("Ruta del nodo"), "ruta_script" to strProp("Ruta del .gd")), req("nodo", "ruta_script")),
+        tool("script_detach", "capa0", "Quita el script adjunto de un nodo del árbol.", obj("nodo" to strProp("Ruta del nodo")), req("nodo")),
+        tool(
+            "project_file_list",
+            "capa0",
+            "Lista archivos dentro de res:// o user://unbound/ (incluyendo scripts/escenas en el espejo).",
+            obj(
+                "ruta" to strProp("Directorio inicial (por defecto res://)"),
+                "extension" to strProp("Filtro opcional de extensión, ej. gd, tscn, glb"),
+                "recursivo" to boolProp("Recorrer subdirectorios (por defecto true)"),
+                "max_items" to intProp("Límite máximo de resultados (por defecto 200)"),
+            ),
+        ),
         tool("list_allowed_apis", "capa0", "Devuelve la lista negra vigente del sandbox GDScript.", obj()),
         tool(
             "resource_create",
@@ -249,8 +359,19 @@ object BridgeToolCatalog {
             ),
             req("clase", "nombre"),
         ),
+        tool(
+            "resource_manage",
+            "capa0",
+            "Lista, inspecciona o elimina recursos cacheados en _resource_cache.",
+            obj(
+                "accion" to strProp("list|inspect|delete|clear"),
+                "id" to strProp("ID o alias del recurso (para inspect|delete)"),
+            ),
+            req("accion"),
+        ),
         tool("resource_load", "capa0", "Carga un recurso .tscn/.tres/.gd del proyecto.", obj("ruta" to strProp("Ruta del recurso"), "tipo" to strProp("Tipo esperado opcional")), req("ruta")),
         tool("resource_save", "capa0", "Guarda una escena (.tscn) o recurso a disco y verifica re-carga.", obj("ruta" to strProp("Ruta destino res://...tscn"), "nodo" to strProp("Ruta del nodo raíz a empaquetar")), req("ruta")),
+        tool("sandbox_restore", "capa0", "Restaura /root/VertilSandbox desde una escena checkpoint .tscn.", obj("ruta" to strProp("Ruta .tscn del checkpoint")), req("ruta")),
         tool("project_settings_get", "capa0", "Lee un ajuste de ProjectSettings.", obj("clave" to strProp("Clave de ProjectSettings")), req("clave")),
         tool("project_settings_set", "capa0", "Modifica un ajuste en ProjectSettings.", obj("clave" to strProp("Clave"), "valor" to anyProp("Valor")), req("clave", "valor")),
         tool("game_run", "capa0", "Instancia y ejecuta una escena .tscn en vivo.", obj("escena" to strProp("Ruta .tscn"), "segundos_max" to numProp("Límite opcional en segundos"))),

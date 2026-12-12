@@ -151,11 +151,69 @@ func _pruebas_arbol() -> void:
                 "receptor": "/root/EtiquetaPrueba", "metodo": "set_text",
         })
         _check("node_connect_signal Button.pressed → Label.set_text", r_con.get("ok", false) == true)
+        var r_con_tilde := _llamar("node_connect_signal", {
+                "emisor": "/root/BotonPrueba", "señal": "pressed",
+                "receptor": "/root/EtiquetaPrueba", "metodo": "show",
+        })
+        _check("node_connect_signal tolera parámetro legacy 'señal'", r_con_tilde.get("ok", false) == true)
+        var r_list_sig := _llamar("node_disconnect_signal", {
+                "emisor": "/root/BotonPrueba", "senal": "pressed", "listar": true,
+        })
+        _check("node_disconnect_signal listar=true lista conexiones activas",
+                r_list_sig.get("ok", false) == true
+                and (r_list_sig.get("evidencia", {}).get("conexiones", []) as Array).size() >= 2)
+        var r_discon := _llamar("node_disconnect_signal", {
+                "emisor": "/root/BotonPrueba", "senal": "pressed",
+                "receptor": "/root/EtiquetaPrueba", "metodo": "set_text",
+        })
+        _check("node_disconnect_signal desconecta señal activa", r_discon.get("ok", false) == true)
+        _check("node_disconnect_signal repetido falla con error claro",
+                _llamar("node_disconnect_signal", {
+                        "emisor": "/root/BotonPrueba", "senal": "pressed",
+                        "receptor": "/root/EtiquetaPrueba", "metodo": "set_text",
+                }).get("ok", true) == false)
         _check("node_connect_signal con señal inexistente falla",
                 _llamar("node_connect_signal", {
                         "emisor": "/root/BotonPrueba", "senal": "no_existe",
                         "receptor": "/root/EtiquetaPrueba", "metodo": "set_text",
                 }).get("ok", true) == false)
+
+        var r_dup := _llamar("node_duplicate", {
+                "ruta": "/root/PruebaArbol", "nuevo_padre": "/root", "nuevo_nombre": "PruebaArbolCopia",
+        })
+        _check("node_duplicate duplica nodo en el árbol",
+                r_dup.get("ok", false) == true
+                and String(r_dup.get("evidencia", {}).get("ruta", "")) == "/root/PruebaArbolCopia")
+        _llamar("node_delete", { "ruta": "/root/PruebaArbolCopia" })
+
+        var r_inst := _llamar("scene_instantiate", {
+                "ruta_escena": "res://tests/data/escena_minima.tscn",
+                "padre": "/root",
+                "nombre": "InstanciaMinimaPrueba",
+                "position": [1, 2, 3],
+        })
+        _check("scene_instantiate instancia subescena .tscn",
+                r_inst.get("ok", false) == true
+                and String(r_inst.get("evidencia", {}).get("ruta", "")) == "/root/InstanciaMinimaPrueba")
+        _llamar("node_delete", { "ruta": "/root/InstanciaMinimaPrueba" })
+
+        var r_grp_add := _llamar("node_group_manage", {
+                "accion": "add", "ruta": "/root/PruebaArbol", "grupo": "enemigos_test",
+        })
+        var r_grp_list := _llamar("node_group_manage", {
+                "accion": "list", "ruta": "/root/PruebaArbol",
+        })
+        var r_grp_find := _llamar("node_group_manage", {
+                "accion": "find", "grupo": "enemigos_test",
+        })
+        var r_grp_rm := _llamar("node_group_manage", {
+                "accion": "remove", "ruta": "/root/PruebaArbol", "grupo": "enemigos_test",
+        })
+        _check("node_group_manage add/list/find/remove",
+                r_grp_add.get("ok", false) == true
+                and (r_grp_list.get("evidencia", {}).get("grupos", []) as Array).has("enemigos_test")
+                and int(r_grp_find.get("evidencia", {}).get("total", 0)) >= 1
+                and r_grp_rm.get("ok", false) == true)
 
         var r_hijo := _llamar("node_create", { "padre": "/root/PruebaArbol", "clase": "Node", "nombre": "HijoMovil" })
         var r_cont := _llamar("node_create", { "padre": "/root", "clase": "Node", "nombre": "OtroContenedor" })
@@ -229,6 +287,17 @@ func _pruebas_scripts() -> void:
                 String(r_marca.get("evidencia", {}).get("valor", "")) == "adjuntado")
         _check("script_write fuera del proyecto rechazado",
                 _llamar("script_write", { "ruta": "/etc/passwd", "fuente": "extends Node" }).get("ok", true) == false)
+
+        var r_sread := _llamar("script_read", { "ruta": "res://generado/test_valido.gd" })
+        _check("script_read lee script del proyecto",
+                r_sread.get("ok", false) == true
+                and String(r_sread.get("evidencia", {}).get("fuente", "")).contains("func sumar"))
+        var r_flist := _llamar("project_file_list", { "ruta": "res://generado", "extension": "gd" })
+        _check("project_file_list lista scripts .gd en res://generado",
+                r_flist.get("ok", false) == true
+                and (r_flist.get("evidencia", {}).get("archivos", []) as Array).has("res://generado/test_valido.gd"))
+        var r_sdet := _llamar("script_detach", { "nodo": "/root/NodoConScript" })
+        _check("script_detach quita el script adjunto del nodo", r_sdet.get("ok", false) == true)
 
         _llamar("node_delete", { "ruta": "/root/NodoConScript" })
 
@@ -312,6 +381,16 @@ func _pruebas_recursos_y_sanitizacion() -> void:
                 "ruta": "MatPBRTest", "propiedad": "roughness", "valor": "0.6",
         })
         _check("node_set_property sobre Resource en caché (roughness string->float)", r_mat_edit.get("ok", false) == true)
+
+        var r_rm_list := _llamar("resource_manage", { "accion": "list" })
+        var r_rm_insp := _llamar("resource_manage", { "accion": "inspect", "id": "res_mem://MatPBRTest" })
+        var r_rm_del := _llamar("resource_manage", { "accion": "delete", "id": "MatUnshadedLegacy" })
+        _check("resource_manage list/inspect/delete sobre caché",
+                r_rm_list.get("ok", false) == true
+                and int(r_rm_list.get("evidencia", {}).get("total", 0)) >= 1
+                and r_rm_insp.get("ok", false) == true
+                and String(r_rm_insp.get("evidencia", {}).get("clase", "")) == "StandardMaterial3D"
+                and r_rm_del.get("ok", false) == true)
 
         _llamar("node_delete", { "ruta": "/root/MeshCoercionTest" })
         _llamar("node_delete", { "ruta": "/root/NodoSpatialLegacy" })

@@ -75,11 +75,11 @@ enum class LlmProviderType(
 }
 
 enum class AgentToolScope(val id: String, val label: String) {
-    AUTO("auto", "Auto (18–30)"),
+    AUTO("auto", "Auto (20–34)"),
     CAPA0_CORE("capa0", "Capa 0+1"),
     VISUAL_FX("visual", "Visual FX"),
     WORLD_3D("world", "Mundo 3D"),
-    ALL_62("all", "Todas (62)");
+    ALL_62("all", "Todas (90)");
 
     companion object {
         fun fromId(id: String?): AgentToolScope =

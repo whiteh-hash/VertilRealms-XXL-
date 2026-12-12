@@ -176,7 +176,8 @@ static func _t_audio_attach_sfx(bridge: Node, args: Dictionary) -> Dictionary:
         if audio != null:
             audio.ensure_default_buses()
 
-    var res := UnboundSpatialAudioFx.attach_sfx_on_signal(emisor, String(args.get("senal", "")), args)
+    var senal := String(args.get("senal", args.get("señal", ""))).strip_edges()
+    var res := UnboundSpatialAudioFx.attach_sfx_on_signal(emisor, senal, args)
     if not bool(res.get("ok", false)):
         return _err(String(res.get("error", "Error adjuntando SFX a señal")), res)
     return _ok(res)
