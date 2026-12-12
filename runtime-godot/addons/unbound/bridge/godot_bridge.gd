@@ -29,6 +29,9 @@ var _run_id := 0                  # invalida timers de partidas detenidas
 var _plugin: Object = null        # UnboundBridge (Android) o null en headless
 var _res_escribible: int = -1     # 1 sí / 0 no / -1 sin probar (cache de sonda)
 var _studio_viewport: Node = null
+var _resource_cache: Dictionary = {}   # cache_id ("res_mem://<nombre>") -> Resource
+var _resource_aliases: Dictionary = {} # nombre/alias -> cache_id
+var _resource_seq := 0
 
 
 func registrar_viewport_estudio(vp: Node) -> void:
@@ -165,6 +168,8 @@ func _dispatch(herramienta: String, args: Dictionary) -> Dictionary:
                         return _t_script_attach(args)
                 "list_allowed_apis":
                         return _t_list_allowed_apis(args)
+                "resource_create":
+                        return _t_resource_create(args)
                 "resource_load":
                         return _t_resource_load(args)
                 "resource_save":
@@ -254,160 +259,562 @@ func _contar_nodos(nodo: Node) -> int:
 
 ## ------------------------------------------------------- marshalling JSON↔Variant
 
-## Convención documentada en PUENTE.md v1.1: los tipos complejos viajan como
-## { "$type": "Vector3", "x": .., "y": .., "z": .. } (Color usa r/g/b/a,
-## NodePath usa { "$type": "NodePath", "value": "..." }).
+## Mapa de clases heredadas de Godot 3 (alucinadas con frecuencia por LLMs) a sus
+## equivalentes reales en Godot 4.8.
+const GODOT3_CLASS_MAP := {
+	"spatial": "Node3D",
+	"spatialmaterial": "StandardMaterial3D",
+	"standardmaterial": "StandardMaterial3D",
+	"unshadedmaterial3d": "StandardMaterial3D",
+	"fixedspatialmaterial": "StandardMaterial3D",
+	"material": "StandardMaterial3D",
+	"particlesmaterial": "ParticleProcessMaterial",
+	"kinematicbody": "CharacterBody3D",
+	"kinematicbody3d": "CharacterBody3D",
+	"kinematicbody2d": "CharacterBody2D",
+	"rigidbody": "RigidBody3D",
+	"staticbody": "StaticBody3D",
+	"area": "Area3D",
+	"camera": "Camera3D",
+	"directionallight": "DirectionalLight3D",
+	"omnilight": "OmniLight3D",
+	"spotlight": "SpotLight3D",
+	"particles": "GPUParticles3D",
+	"particles2d": "GPUParticles2D",
+	"cpuparticles": "CPUParticles3D",
+	"meshinstance": "MeshInstance3D",
+	"collisionshape": "CollisionShape3D",
+	"raycast": "RayCast3D",
+	"navigationmeshinstance": "NavigationRegion3D",
+	"navigation": "NavigationRegion3D",
+	"immediategeometry": "ImmediateMesh",
+	"animatedsprite": "AnimatedSprite2D",
+	"sprite": "Sprite2D",
+	"visibilitynotifier": "VisibleOnScreenNotifier3D",
+	"visibilityenabler": "VisibleOnScreenEnabler3D",
+	"giprobe": "VoxelGI",
+	"bakedlightmap": "LightmapGI",
+}
+
+
+func _sanitizar_clase_godot4(clase: String) -> Dictionary:
+	var original := String(clase).strip_edges()
+	var lower := original.to_lower()
+	var preset_unshaded := (lower == "unshadedmaterial3d")
+	var legacy := GODOT3_CLASS_MAP.has(lower)
+	var mapeada := String(GODOT3_CLASS_MAP.get(lower, original)) if legacy else original
+	return {
+		"clase": mapeada,
+		"original": original,
+		"legacy": legacy,
+		"preset_unshaded": preset_unshaded,
+	}
+
+
+func _aplicar_preset_sanitizado(inst: Object, info_sanitizado: Dictionary) -> void:
+	if bool(info_sanitizado.get("preset_unshaded", false)) and inst is BaseMaterial3D:
+		(inst as BaseMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+
+func _registrar_recurso_en_cache(res: Resource, nombre_pedido: String, info_sanitizado: Dictionary = {}) -> Dictionary:
+	_resource_seq += 1
+	var alias := nombre_pedido.strip_edges()
+	if alias == "":
+		alias = "%s_%d" % [res.get_class(), _resource_seq]
+	var cache_id := alias if alias.begins_with("res_mem://") else ("res_mem://%s" % alias)
+	var base_alias := cache_id.trim_prefix("res_mem://")
+	if res.resource_name == "":
+		res.resource_name = base_alias
+	_aplicar_preset_sanitizado(res, info_sanitizado)
+	_resource_cache[cache_id] = res
+	_resource_aliases[base_alias] = cache_id
+	_resource_aliases[cache_id] = cache_id
+	return {
+		"id": cache_id,
+		"nombre": base_alias,
+		"clase": res.get_class(),
+	}
+
+
+func _resolver_recurso_o_cache(ref: String) -> Resource:
+	var texto := String(ref).strip_edges()
+	if texto == "":
+		return null
+	if _resource_cache.has(texto):
+		var c = _resource_cache[texto]
+		if c is Resource:
+			return c
+	if _resource_aliases.has(texto):
+		var resolved_id := String(_resource_aliases[texto])
+		if _resource_cache.has(resolved_id) and _resource_cache[resolved_id] is Resource:
+			return _resource_cache[resolved_id]
+	var sin_prefijo := texto.trim_prefix("res_mem://")
+	if _resource_aliases.has(sin_prefijo):
+		var resolved_id2 := String(_resource_aliases[sin_prefijo])
+		if _resource_cache.has(resolved_id2) and _resource_cache[resolved_id2] is Resource:
+			return _resource_cache[resolved_id2]
+	if ResourceLoader.exists(texto):
+		var loaded := load(texto)
+		if loaded is Resource:
+			return loaded
+	var espejo := _ruta_escritura(texto)
+	if espejo != texto and (ResourceLoader.exists(espejo) or FileAccess.file_exists(espejo)):
+		var loaded_m := load(espejo)
+		if loaded_m is Resource:
+			return loaded_m
+	return null
+
+
+func _es_recurso_en_cache(ref: String) -> bool:
+	var texto := String(ref).strip_edges()
+	if texto == "":
+		return false
+	return _resource_cache.has(texto) or _resource_aliases.has(texto) or _resource_aliases.has(texto.trim_prefix("res_mem://"))
+
+
 func _a_variant(valor: Variant) -> Variant:
-        if valor == null:
-                return null
-        match typeof(valor):
-                TYPE_BOOL, TYPE_STRING:
-                        return valor
-                TYPE_FLOAT, TYPE_INT:
-                        return valor
-                TYPE_ARRAY:
-                        var salida: Array = []
-                        for elemento in valor:
-                                salida.append(_a_variant(elemento))
-                        return salida
-                TYPE_DICTIONARY:
-                        var dict: Dictionary = valor
-                        if dict.has("$type"):
-                                match String(dict["$type"]):
-                                        "Vector2":
-                                                return Vector2(_num(dict.get("x", 0.0)), _num(dict.get("y", 0.0)))
-                                        "Vector2i":
-                                                return Vector2i(int(_num(dict.get("x", 0))), int(_num(dict.get("y", 0))))
-                                        "Vector3":
-                                                return Vector3(_num(dict.get("x", 0.0)), _num(dict.get("y", 0.0)), _num(dict.get("z", 0.0)))
-                                        "Vector3i":
-                                                return Vector3i(int(_num(dict.get("x", 0))), int(_num(dict.get("y", 0))), int(_num(dict.get("z", 0))))
-                                        "Rect2":
-                                                return Rect2(_num(dict.get("x", 0.0)), _num(dict.get("y", 0.0)), _num(dict.get("w", 0.0)), _num(dict.get("h", 0.0)))
-                                        "Color":
-                                                return Color(_num(dict.get("r", 0.0)), _num(dict.get("g", 0.0)), _num(dict.get("b", 0.0)), _num(dict.get("a", 1.0)))
-                                        "NodePath":
-                                                return NodePath(String(dict.get("value", "")))
-                                        "BoxMesh":
-                                                var bm := BoxMesh.new()
-                                                if dict.has("size"):
-                                                        var sv = _a_variant(dict["size"])
-                                                        if sv is Vector3:
-                                                                bm.size = sv
-                                                return bm
-                                        "SphereMesh":
-                                                var sm := SphereMesh.new()
-                                                if dict.has("radius"):
-                                                        sm.radius = _num(dict["radius"])
-                                                if dict.has("height"):
-                                                        sm.height = _num(dict["height"])
-                                                return sm
-                                        "CylinderMesh":
-                                                var cm := CylinderMesh.new()
-                                                if dict.has("top_radius"):
-                                                        cm.top_radius = _num(dict["top_radius"])
-                                                if dict.has("bottom_radius"):
-                                                        cm.bottom_radius = _num(dict["bottom_radius"])
-                                                if dict.has("height"):
-                                                        cm.height = _num(dict["height"])
-                                                return cm
-                                        "CapsuleMesh":
-                                                var cap := CapsuleMesh.new()
-                                                if dict.has("radius"):
-                                                        cap.radius = _num(dict["radius"])
-                                                if dict.has("height"):
-                                                        cap.height = _num(dict["height"])
-                                                return cap
-                                        "PlaneMesh":
-                                                var pm := PlaneMesh.new()
-                                                if dict.has("size"):
-                                                        var pv = _a_variant(dict["size"])
-                                                        if pv is Vector2:
-                                                                pm.size = pv
-                                                return pm
-                                        _:
-                                                return str(dict["$type"]) + "?"
-                        var salida := {}
-                        for clave in dict.keys():
-                                salida[clave] = _a_variant(dict[clave])
-                        return salida
-                _:
-                        return valor
+	if valor == null:
+		return null
+	match typeof(valor):
+		TYPE_BOOL, TYPE_STRING:
+			return valor
+		TYPE_FLOAT, TYPE_INT:
+			return valor
+		TYPE_ARRAY:
+			var salida: Array = []
+			for elemento in valor:
+				salida.append(_a_variant(elemento))
+			return salida
+		TYPE_DICTIONARY:
+			var dict: Dictionary = valor
+			if dict.has("$type"):
+				return _construir_desde_type_dict(dict)
+			# Diccionarios sin $type que describen claramente Vector2/Vector3/Color.
+			if dict.has("x") and dict.has("y") and dict.has("z") and dict.size() == 3:
+				return Vector3(_num(dict["x"]), _num(dict["y"]), _num(dict["z"]))
+			if dict.has("x") and dict.has("y") and dict.size() == 2:
+				return Vector2(_num(dict["x"]), _num(dict["y"]))
+			if dict.has("r") and dict.has("g") and dict.has("b") and dict.size() in [3, 4]:
+				return Color(_num(dict["r"]), _num(dict["g"]), _num(dict["b"]), _num(dict.get("a", 1.0)))
+			var salida := {}
+			for clave in dict.keys():
+				salida[clave] = _a_variant(dict[clave])
+			return salida
+		_:
+			return valor
+
+
+func _construir_desde_type_dict(dict: Dictionary) -> Variant:
+	var tipo_raw := String(dict.get("$type", dict.get("clase", dict.get("class", "")))).strip_edges()
+	match tipo_raw:
+		"Vector2":
+			return Vector2(_num(dict.get("x", 0.0)), _num(dict.get("y", 0.0)))
+		"Vector2i":
+			return Vector2i(int(_num(dict.get("x", 0))), int(_num(dict.get("y", 0))))
+		"Vector3":
+			return Vector3(_num(dict.get("x", 0.0)), _num(dict.get("y", 0.0)), _num(dict.get("z", 0.0)))
+		"Vector3i":
+			return Vector3i(int(_num(dict.get("x", 0))), int(_num(dict.get("y", 0))), int(_num(dict.get("z", 0))))
+		"Vector4":
+			return Vector4(_num(dict.get("x", 0.0)), _num(dict.get("y", 0.0)), _num(dict.get("z", 0.0)), _num(dict.get("w", 0.0)))
+		"Quaternion":
+			return Quaternion(_num(dict.get("x", 0.0)), _num(dict.get("y", 0.0)), _num(dict.get("z", 0.0)), _num(dict.get("w", 1.0)))
+		"Rect2":
+			return Rect2(_num(dict.get("x", 0.0)), _num(dict.get("y", 0.0)), _num(dict.get("w", 0.0)), _num(dict.get("h", 0.0)))
+		"Color":
+			return Color(_num(dict.get("r", 0.0)), _num(dict.get("g", 0.0)), _num(dict.get("b", 0.0)), _num(dict.get("a", 1.0)))
+		"NodePath":
+			return NodePath(String(dict.get("value", dict.get("ruta", ""))))
+		"Resource":
+			var ref_id := String(dict.get("id", dict.get("ruta", dict.get("nombre", ""))))
+			var res_cached := _resolver_recurso_o_cache(ref_id)
+			if res_cached != null:
+				return res_cached
+			return null
+		_:
+			var san := _sanitizar_clase_godot4(tipo_raw)
+			var clase_res := String(san.get("clase", tipo_raw))
+			if ClassDB.class_exists(clase_res) and ClassDB.can_instantiate(clase_res) and ClassDB.is_parent_class(clase_res, "Resource"):
+				var inst := ClassDB.instantiate(clase_res) as Resource
+				if inst != null:
+					_aplicar_preset_sanitizado(inst, san)
+					for k in dict.keys():
+						var ks := String(k)
+						if ks in ["$type", "clase", "class"]:
+							continue
+						if _propiedad_existe(inst, ks):
+							var prop_meta := _obtener_info_propiedad(inst, ks)
+							var val_c := _coercionar_para_propiedad(inst, prop_meta, dict[k])
+							inst.set(ks, val_c)
+					return inst
+			return str(tipo_raw) + "?"
 
 
 func _num(valor: Variant) -> float:
-        if valor is float:
-                return valor
-        if valor is int:
-                return float(valor)
-        if valor is String:
-                return float(valor)
-        return 0.0
+	if valor is float:
+		return valor
+	if valor is int:
+		return float(valor)
+	if valor is String:
+		var s := String(valor).strip_edges()
+		if s.is_valid_float():
+			return s.to_float()
+		if s.is_valid_int():
+			return float(s.to_int())
+	return 0.0
+
+
+func _parsear_lista_numeros_texto(texto: String) -> Array:
+	var limpio := texto.strip_edges()
+	limpio = limpio.trim_prefix("(").trim_suffix(")").trim_prefix("[").trim_suffix("]")
+	var partes := limpio.split(",")
+	var nums: Array = []
+	for p in partes:
+		var ps := String(p).strip_edges()
+		if ps.is_valid_float() or ps.is_valid_int():
+			nums.append(ps.to_float())
+	return nums
+
+
+func _coercionar_color(raw: Variant) -> Variant:
+	if raw is Color:
+		return raw
+	if raw is String:
+		var s := String(raw).strip_edges()
+		var sentinel := Color(-1.0, -1.0, -1.0, -1.0)
+		var parsed := Color.from_string(s, sentinel)
+		if parsed != sentinel:
+			return parsed
+		var nums := _parsear_lista_numeros_texto(s)
+		if nums.size() >= 3:
+			return Color(float(nums[0]), float(nums[1]), float(nums[2]), float(nums[3]) if nums.size() >= 4 else 1.0)
+	if raw is Array and raw.size() >= 3:
+		return Color(_num(raw[0]), _num(raw[1]), _num(raw[2]), _num(raw[3]) if raw.size() >= 4 else 1.0)
+	if raw is Dictionary:
+		var d := raw as Dictionary
+		if d.has("r") or d.has("g") or d.has("b"):
+			return Color(_num(d.get("r", 0.0)), _num(d.get("g", 0.0)), _num(d.get("b", 0.0)), _num(d.get("a", 1.0)))
+	var v := _a_variant(raw)
+	return v
+
+
+func _coercionar_vec2(raw: Variant, integer := false) -> Variant:
+	var x := 0.0
+	var y := 0.0
+	var ok := false
+	if raw is Vector2:
+		x = raw.x
+		y = raw.y
+		ok = true
+	elif raw is Vector2i:
+		x = float(raw.x)
+		y = float(raw.y)
+		ok = true
+	elif raw is Array and raw.size() >= 2:
+		x = _num(raw[0])
+		y = _num(raw[1])
+		ok = true
+	elif raw is Dictionary:
+		var d := raw as Dictionary
+		if d.has("x") or d.has("y"):
+			x = _num(d.get("x", 0.0))
+			y = _num(d.get("y", 0.0))
+			ok = true
+	elif raw is String:
+		var nums := _parsear_lista_numeros_texto(String(raw))
+		if nums.size() >= 2:
+			x = float(nums[0])
+			y = float(nums[1])
+			ok = true
+	if not ok:
+		var v := _a_variant(raw)
+		return Vector2i(v as Vector2) if integer and v is Vector2 else v
+	return Vector2i(int(round(x)), int(round(y))) if integer else Vector2(x, y)
+
+
+func _coercionar_vec3(raw: Variant, integer := false) -> Variant:
+	var x := 0.0
+	var y := 0.0
+	var z := 0.0
+	var ok := false
+	if raw is Vector3:
+		x = raw.x
+		y = raw.y
+		z = raw.z
+		ok = true
+	elif raw is Vector3i:
+		x = float(raw.x)
+		y = float(raw.y)
+		z = float(raw.z)
+		ok = true
+	elif raw is Array and raw.size() >= 3:
+		x = _num(raw[0])
+		y = _num(raw[1])
+		z = _num(raw[2])
+		ok = true
+	elif raw is Dictionary:
+		var d := raw as Dictionary
+		if d.has("x") or d.has("y") or d.has("z"):
+			x = _num(d.get("x", 0.0))
+			y = _num(d.get("y", 0.0))
+			z = _num(d.get("z", 0.0))
+			ok = true
+	elif raw is String:
+		var nums := _parsear_lista_numeros_texto(String(raw))
+		if nums.size() >= 3:
+			x = float(nums[0])
+			y = float(nums[1])
+			z = float(nums[2])
+			ok = true
+	if not ok:
+		var v := _a_variant(raw)
+		return Vector3i(v as Vector3) if integer and v is Vector3 else v
+	return Vector3i(int(round(x)), int(round(y)), int(round(z))) if integer else Vector3(x, y, z)
+
+
+func _coercionar_para_propiedad(obj: Object, prop_info: Dictionary, raw: Variant) -> Variant:
+	if raw == null:
+		return null
+	var expected_type := int(prop_info.get("type", TYPE_NIL))
+	if expected_type == TYPE_NIL:
+		return _a_variant(raw)
+	match expected_type:
+		TYPE_BOOL:
+			if raw is bool:
+				return raw
+			if raw is int or raw is float:
+				return float(raw) != 0.0
+			if raw is String:
+				var s := String(raw).strip_edges().to_lower()
+				if s in ["true", "1", "yes", "si", "sí"]:
+					return true
+				if s in ["false", "0", "no", ""]:
+					return false
+			return _a_variant(raw)
+		TYPE_INT:
+			if raw is int:
+				return raw
+			if raw is float:
+				return int(round(raw))
+			if raw is bool:
+				return 1 if raw else 0
+			if raw is String:
+				var s := String(raw).strip_edges()
+				if s.is_valid_int():
+					return s.to_int()
+				if s.is_valid_float():
+					return int(round(s.to_float()))
+				var const_name := s.get_slice(".", s.get_slice_count(".") - 1) if s.contains(".") else s
+				if ClassDB.class_has_integer_constant(StringName(obj.get_class()), StringName(const_name)):
+					return ClassDB.class_get_integer_constant(StringName(obj.get_class()), StringName(const_name))
+			return _a_variant(raw)
+		TYPE_FLOAT:
+			if raw is float:
+				return raw
+			if raw is int:
+				return float(raw)
+			if raw is String:
+				var s := String(raw).strip_edges()
+				if s.is_valid_float():
+					return s.to_float()
+				if s.is_valid_int():
+					return float(s.to_int())
+			return _a_variant(raw)
+		TYPE_STRING:
+			return String(raw) if not (raw is Dictionary or raw is Array) else JSON.stringify(raw)
+		TYPE_STRING_NAME:
+			return StringName(String(raw))
+		TYPE_NODE_PATH:
+			if raw is Dictionary and (raw as Dictionary).has("value"):
+				return NodePath(String((raw as Dictionary).get("value", "")))
+			return NodePath(String(raw))
+		TYPE_VECTOR2:
+			return _coercionar_vec2(raw, false)
+		TYPE_VECTOR2I:
+			return _coercionar_vec2(raw, true)
+		TYPE_VECTOR3:
+			return _coercionar_vec3(raw, false)
+		TYPE_VECTOR3I:
+			return _coercionar_vec3(raw, true)
+		TYPE_VECTOR4:
+			if raw is Array and raw.size() >= 4:
+				return Vector4(_num(raw[0]), _num(raw[1]), _num(raw[2]), _num(raw[3]))
+			if raw is Dictionary:
+				var d := raw as Dictionary
+				return Vector4(_num(d.get("x", 0.0)), _num(d.get("y", 0.0)), _num(d.get("z", 0.0)), _num(d.get("w", 0.0)))
+			return _a_variant(raw)
+		TYPE_QUATERNION:
+			if raw is Array and raw.size() >= 4:
+				return Quaternion(_num(raw[0]), _num(raw[1]), _num(raw[2]), _num(raw[3]))
+			if raw is Dictionary:
+				var d := raw as Dictionary
+				return Quaternion(_num(d.get("x", 0.0)), _num(d.get("y", 0.0)), _num(d.get("z", 0.0)), _num(d.get("w", 1.0)))
+			return _a_variant(raw)
+		TYPE_COLOR:
+			return _coercionar_color(raw)
+		TYPE_RECT2:
+			if raw is Array and raw.size() >= 4:
+				return Rect2(_num(raw[0]), _num(raw[1]), _num(raw[2]), _num(raw[3]))
+			return _a_variant(raw)
+		TYPE_OBJECT:
+			if raw is String:
+				var s := String(raw).strip_edges()
+				var res := _resolver_recurso_o_cache(s)
+				if res != null:
+					return res
+				var nodo_ref := _resolver_nodo(s)
+				if nodo_ref != null:
+					return nodo_ref
+				return raw
+			if raw is Dictionary:
+				var d := raw as Dictionary
+				if d.has("$type") or d.has("clase") or d.has("class"):
+					return _construir_desde_type_dict(d)
+				var class_hint := String(prop_info.get("hint_string", "")).strip_edges()
+				if class_hint != "" and not class_hint.contains(","):
+					var copy_d := d.duplicate()
+					copy_d["$type"] = class_hint
+					return _construir_desde_type_dict(copy_d)
+			return _a_variant(raw)
+		_:
+			return _a_variant(raw)
 
 
 func _a_json(valor: Variant) -> Variant:
-        if valor == null:
-                return null
-        match typeof(valor):
-                TYPE_BOOL, TYPE_STRING:
-                        return valor
-                TYPE_FLOAT, TYPE_INT:
-                        return valor
-                TYPE_ARRAY:
-                        var salida: Array = []
-                        for elemento in valor:
-                                salida.append(_a_json(elemento))
-                        return salida
-                TYPE_VECTOR2:
-                        return { "$type": "Vector2", "x": valor.x, "y": valor.y }
-                TYPE_VECTOR2I:
-                        return { "$type": "Vector2i", "x": valor.x, "y": valor.y }
-                TYPE_VECTOR3:
-                        return { "$type": "Vector3", "x": valor.x, "y": valor.y, "z": valor.z }
-                TYPE_VECTOR3I:
-                        return { "$type": "Vector3i", "x": valor.x, "y": valor.y, "z": valor.z }
-                TYPE_RECT2:
-                        return { "$type": "Rect2", "x": valor.position.x, "y": valor.position.y, "w": valor.size.x, "h": valor.size.y }
-                TYPE_COLOR:
-                        return { "$type": "Color", "r": valor.r, "g": valor.g, "b": valor.b, "a": valor.a }
-                TYPE_NODE_PATH:
-                        return str(valor)
-                TYPE_OBJECT:
-                        if valor is Node:
-                                return str((valor as Node).get_path())
-                        return str(valor)
-                TYPE_DICTIONARY:
-                        var salida := {}
-                        for clave in valor.keys():
-                                salida[str(clave)] = _a_json(valor[clave])
-                        return salida
-                _:
-                        return str(valor)
+	if valor == null:
+		return null
+	match typeof(valor):
+		TYPE_BOOL, TYPE_STRING:
+			return valor
+		TYPE_FLOAT, TYPE_INT:
+			return valor
+		TYPE_ARRAY:
+			var salida: Array = []
+			for elemento in valor:
+				salida.append(_a_json(elemento))
+			return salida
+		TYPE_VECTOR2:
+			return { "$type": "Vector2", "x": valor.x, "y": valor.y }
+		TYPE_VECTOR2I:
+			return { "$type": "Vector2i", "x": valor.x, "y": valor.y }
+		TYPE_VECTOR3:
+			return { "$type": "Vector3", "x": valor.x, "y": valor.y, "z": valor.z }
+		TYPE_VECTOR3I:
+			return { "$type": "Vector3i", "x": valor.x, "y": valor.y, "z": valor.z }
+		TYPE_VECTOR4:
+			return { "$type": "Vector4", "x": valor.x, "y": valor.y, "z": valor.z, "w": valor.w }
+		TYPE_QUATERNION:
+			return { "$type": "Quaternion", "x": valor.x, "y": valor.y, "z": valor.z, "w": valor.w }
+		TYPE_RECT2:
+			return { "$type": "Rect2", "x": valor.position.x, "y": valor.position.y, "w": valor.size.x, "h": valor.size.y }
+		TYPE_COLOR:
+			return { "$type": "Color", "r": valor.r, "g": valor.g, "b": valor.b, "a": valor.a }
+		TYPE_NODE_PATH, TYPE_STRING_NAME:
+			return str(valor)
+		TYPE_OBJECT:
+			if valor is Node:
+				return str((valor as Node).get_path())
+			if valor is Resource:
+				var r := valor as Resource
+				if r.resource_path != "":
+					return r.resource_path
+				if r.resource_name != "":
+					return "res_mem://%s" % r.resource_name
+			return str(valor)
+		TYPE_DICTIONARY:
+			var salida := {}
+			for clave in valor.keys():
+				salida[str(clave)] = _a_json(valor[clave])
+			return salida
+		_:
+			return str(valor)
 
 
-func _variantes_iguales(a: Variant, b: Variant) -> bool:
-        if a == b:
-                return true
-        # JSON enteros llegan como float: comparar numéricamente.
-        if (a is float or a is int) and (b is float or b is int):
-                return is_equal_approx(float(a), float(b))
-        return str(a) == str(b)
+func _variantes_iguales(a: Variant, b: Variant, propiedad: String = "") -> bool:
+	if a == b:
+		return true
+	if (a is float or a is int) and (b is float or b is int):
+		return is_equal_approx(float(a), float(b))
+	if a is Vector2 and b is Vector2:
+		return (a as Vector2).is_equal_approx(b as Vector2)
+	if a is Vector3 and b is Vector3:
+		var va := a as Vector3
+		var vb := b as Vector3
+		if va.is_equal_approx(vb):
+			return true
+		if propiedad == "rotation_degrees":
+			var ba := Basis.from_euler(Vector3(deg_to_rad(va.x), deg_to_rad(va.y), deg_to_rad(va.z)))
+			var bb := Basis.from_euler(Vector3(deg_to_rad(vb.x), deg_to_rad(vb.y), deg_to_rad(vb.z)))
+			return ba.is_equal_approx(bb)
+		if propiedad == "rotation":
+			return Basis.from_euler(va).is_equal_approx(Basis.from_euler(vb))
+		return false
+	if a is Vector4 and b is Vector4:
+		return (a as Vector4).is_equal_approx(b as Vector4)
+	if a is Color and b is Color:
+		return (a as Color).is_equal_approx(b as Color)
+	if a is Quaternion and b is Quaternion:
+		var qa := a as Quaternion
+		var qb := b as Quaternion
+		return qa.is_equal_approx(qb) or qa.is_equal_approx(-qb)
+	if a is Rect2 and b is Rect2:
+		return (a as Rect2).is_equal_approx(b as Rect2)
+	if a is Basis and b is Basis:
+		return (a as Basis).is_equal_approx(b as Basis)
+	if a is Transform3D and b is Transform3D:
+		return (a as Transform3D).is_equal_approx(b as Transform3D)
+	if a is Resource and b is Resource:
+		var ra := a as Resource
+		var rb := b as Resource
+		if ra.get_instance_id() == rb.get_instance_id():
+			return true
+		if ra.resource_path != "" and ra.resource_path == rb.resource_path:
+			return true
+		return false
+	if (a is String or a is StringName or a is NodePath) and (b is String or b is StringName or b is NodePath):
+		return str(a) == str(b)
+	return str(a) == str(b)
 
 
 ## --------------------------------------------------------------- utilidades
 
 func _resolver_nodo(ruta: String) -> Node:
-        var texto := String(ruta).strip_edges()
-        if texto == "":
-                return null
-        return get_tree().root.get_node_or_null(NodePath(texto))
+	var texto := String(ruta).strip_edges()
+	if texto == "":
+		return null
+	return get_tree().root.get_node_or_null(NodePath(texto))
 
 
-func _propiedad_existe(nodo: Node, propiedad: String) -> bool:
-        for p in nodo.get_property_list():
-                if String(p.get("name", "")) == propiedad:
-                        return true
-        return false
+func _resolver_objeto(ruta_o_id: String) -> Object:
+	var nodo := _resolver_nodo(ruta_o_id)
+	if nodo != null:
+		return nodo
+	var res := _resolver_recurso_o_cache(ruta_o_id)
+	if res != null:
+		return res
+	return null
+
+
+func _nombre_objeto(obj: Object) -> String:
+	if obj is Node:
+		return String((obj as Node).name)
+	if obj is Resource:
+		var rn := String((obj as Resource).resource_name)
+		return rn if rn != "" else obj.get_class()
+	return obj.get_class()
+
+
+func _obtener_info_propiedad(obj: Object, propiedad: String) -> Dictionary:
+	if obj == null:
+		return {}
+	for p in obj.get_property_list():
+		if String(p.get("name", "")) == propiedad:
+			return p
+	return {}
+
+
+func _propiedad_existe(obj: Object, propiedad: String) -> bool:
+	return not _obtener_info_propiedad(obj, propiedad).is_empty()
 
 
 func _error_sintaxis(nota: String) -> String:
@@ -564,30 +971,147 @@ func _t_studio_camera_control(args: Dictionary) -> Dictionary:
         return _ok({ "accion": String(args.get("accion", "focus")), "headless": true })
 
 
+func _t_resource_create(args: Dictionary) -> Dictionary:
+	var clase_raw := String(args.get("clase", "")).strip_edges()
+	if clase_raw == "":
+		return _fail("Falta la clase del recurso a crear", null, "resource_create")
+	var san := _sanitizar_clase_godot4(clase_raw)
+	var clase := String(san.get("clase", clase_raw))
+	if not ClassDB.class_exists(clase):
+		return _fail("La clase no existe en ClassDB: %s" % clase_raw, null, "resource_create")
+	if not ClassDB.can_instantiate(clase):
+		return _fail("La clase no es instanciable: %s" % clase_raw, null, "resource_create")
+	var inst: Object = ClassDB.instantiate(clase)
+	if inst == null:
+		return _fail("ClassDB.instantiate devolvió null para: %s" % clase, null, "resource_create")
+	if inst is Node:
+		(inst as Node).free()
+		return _fail("La clase %s es un Node, no un Resource; usa node_create" % clase, null, "resource_create")
+	if not (inst is Resource):
+		var cls_name := inst.get_class()
+		if not (inst is RefCounted):
+			inst.free()
+		return _fail("La clase %s no es un Resource (%s)" % [clase, cls_name], null, "resource_create")
+
+	var res := inst as Resource
+	var nombre := String(args.get("nombre", "")).strip_edges()
+	var reg := _registrar_recurso_en_cache(res, nombre, san)
+
+	var props_raw: Variant = args.get("propiedades", null)
+	if props_raw is Dictionary:
+		var pdict := props_raw as Dictionary
+		for prop_k in pdict.keys():
+			var prop_name := String(prop_k)
+			if _propiedad_existe(res, prop_name):
+				var pmeta := _obtener_info_propiedad(res, prop_name)
+				res.set(prop_name, _coercionar_para_propiedad(res, pmeta, pdict[prop_k]))
+
+	var ruta := String(args.get("ruta", "")).strip_edges()
+	var ruta_fisica := ""
+	if ruta != "":
+		var err_ruta := _validar_ruta_proyecto(ruta, PackedStringArray(["tres", "gdshader"]))
+		if err_ruta != "":
+			return _fail(err_ruta, null, "resource_create")
+		ruta_fisica = _ruta_escritura(ruta)
+		DirAccess.make_dir_recursive_absolute(ruta_fisica.get_base_dir())
+		if res is Shader and ruta.ends_with(".gdshader"):
+			var f := FileAccess.open(ruta_fisica, FileAccess.WRITE)
+			if f == null:
+				return _fail("No se pudo escribir el shader en: %s" % ruta_fisica, null, "resource_create")
+			f.store_string((res as Shader).code)
+			f.close()
+		else:
+			var err_save := ResourceSaver.save(res, ruta_fisica)
+			if err_save != OK:
+				return _fail("ResourceSaver.save falló: %s" % error_string(err_save), null, "resource_create")
+		res.resource_path = ruta_fisica
+
+	_escrituras += 1
+	var ev := {
+		"id": reg["id"],
+		"nombre": reg["nombre"],
+		"clase": res.get_class(),
+		"clase_solicitada": clase_raw,
+		"kind": "resource",
+		"en_cache": true,
+	}
+	if ruta_fisica != "":
+		ev["ruta"] = ruta
+		ev["ruta_fisica"] = ruta_fisica
+	if bool(san.get("legacy", false)):
+		ev["warning"] = "Clase de Godot 3 '%s' sanitizada automáticamente a '%s' (Godot 4.8)" % [clase_raw, res.get_class()]
+	return _ok(ev)
+
+
 func _t_node_create(args: Dictionary) -> Dictionary:
-        var padre := _resolver_nodo(String(args.get("padre", "")))
-        if padre == null:
-                return _fail("El padre no existe: %s" % String(args.get("padre", "")), null, "node_create")
-        var clase := String(args.get("clase", ""))
-        if not ClassDB.class_exists(clase):
-                return _fail("La clase no existe en ClassDB: %s" % clase, null, "node_create")
-        if not ClassDB.can_instantiate(clase):
-                return _fail("La clase no es instanciable: %s" % clase, null, "node_create")
-        var nombre := String(args.get("nombre", ""))
-        if nombre == "":
-                return _fail("Falta el nombre del nodo nuevo", null, "node_create")
-        var nodo := ClassDB.instantiate(clase) as Node
-        if nodo == null:
-                return _fail("ClassDB.instantiate no devolvió un Node para: %s" % clase, null, "node_create")
-        nodo.name = nombre
-        padre.add_child(nodo)
-        # Verify: get_node existe y get_class() coincide (PUENTE.md §2.4).
-        var verificado := padre.get_node_or_null(NodePath(nombre))
-        if verificado == null or verificado.get_class() != clase:
-                return _fail("verify falló: el nodo no quedó en el padre con la clase pedida", null, "node_create")
-        _escrituras += 1
-        _notificar_mutacion("node_create", args)
-        return _ok({ "ruta": str(nodo.get_path()), "clase": clase })
+	var clase_raw := String(args.get("clase", "")).strip_edges()
+	var san := _sanitizar_clase_godot4(clase_raw)
+	var clase := String(san.get("clase", clase_raw))
+	if not ClassDB.class_exists(clase):
+		return _fail("La clase no existe en ClassDB: %s" % clase_raw, null, "node_create")
+	if not ClassDB.can_instantiate(clase):
+		return _fail("La clase no es instanciable: %s" % clase_raw, null, "node_create")
+
+	var nombre := String(args.get("nombre", "")).strip_edges()
+	var inst: Object = ClassDB.instantiate(clase)
+	if inst == null:
+		return _fail("ClassDB.instantiate devolvió null para: %s" % clase, null, "node_create")
+
+	# Si la clase es un Resource (ej. StandardMaterial3D, ShaderMaterial, Shader, Mesh),
+	# la guardamos en _resource_cache sin intentar añadirla al SceneTree.
+	if inst is Resource:
+		var res := inst as Resource
+		var reg := _registrar_recurso_en_cache(res, nombre, san)
+		var props_raw: Variant = args.get("propiedades", null)
+		if props_raw is Dictionary:
+			var pdict := props_raw as Dictionary
+			for prop_k in pdict.keys():
+				var prop_name := String(prop_k)
+				if _propiedad_existe(res, prop_name):
+					var pmeta := _obtener_info_propiedad(res, prop_name)
+					res.set(prop_name, _coercionar_para_propiedad(res, pmeta, pdict[prop_k]))
+		_escrituras += 1
+		var ev_res := {
+			"id": reg["id"],
+			"ruta": reg["id"],
+			"nombre": reg["nombre"],
+			"clase": res.get_class(),
+			"clase_solicitada": clase_raw,
+			"kind": "resource",
+			"en_cache": true,
+			"nota": "Resource almacenado en _resource_cache (no se añade al SceneTree); asígnalo con node_set_property o material_assign_mesh.",
+		}
+		if bool(san.get("legacy", false)):
+			ev_res["warning"] = "Clase de Godot 3 '%s' sanitizada a '%s'" % [clase_raw, res.get_class()]
+		return _ok(ev_res)
+
+	if not (inst is Node):
+		if not (inst is RefCounted):
+			inst.free()
+		return _fail("ClassDB.instantiate no devolvió un Node ni un Resource para: %s" % clase, null, "node_create")
+
+	var nodo := inst as Node
+	if nombre == "":
+		nodo.free()
+		return _fail("Falta el nombre del nodo nuevo", null, "node_create")
+	var padre := _resolver_nodo(String(args.get("padre", "")))
+	if padre == null:
+		nodo.free()
+		return _fail("El padre no existe: %s" % String(args.get("padre", "")), null, "node_create")
+
+	nodo.name = nombre
+	padre.add_child(nodo)
+	# Verify: get_node existe y get_class() coincide (PUENTE.md §2.4).
+	var verificado := padre.get_node_or_null(NodePath(nombre))
+	if verificado == null or verificado.get_class() != clase:
+		return _fail("verify falló: el nodo no quedó en el padre con la clase pedida", null, "node_create")
+	_escrituras += 1
+	_notificar_mutacion("node_create", args)
+	var ev := { "ruta": str(nodo.get_path()), "clase": clase, "kind": "node" }
+	if bool(san.get("legacy", false)):
+		ev["clase_solicitada"] = clase_raw
+		ev["warning"] = "Clase de Godot 3 '%s' sanitizada a '%s'" % [clase_raw, clase]
+	return _ok(ev)
 
 
 func _t_node_delete(args: Dictionary) -> Dictionary:
@@ -633,61 +1157,97 @@ func _t_node_reparent(args: Dictionary) -> Dictionary:
 
 
 func _t_node_set_property(args: Dictionary) -> Dictionary:
-        var nodo := _resolver_nodo(String(args.get("ruta", "")))
-        if nodo == null:
-                return _fail("El nodo no existe: %s" % String(args.get("ruta", "")), null, "node_set_property")
-        var propiedad := String(args.get("propiedad", ""))
-        if not _propiedad_existe(nodo, propiedad):
-                return _fail("La propiedad no existe en %s (%s): %s" % [nodo.name, nodo.get_class(), propiedad], null, "node_set_property")
-        var nuevo_valor := _a_variant(args.get("valor"))
-        var viejo_valor := nodo.get(propiedad)
-        nodo.set(propiedad, nuevo_valor)
-        # Verify: node_get_property devuelve el valor puesto (PUENTE.md §2.7).
-        var leido := nodo.get(propiedad)
-        if not _variantes_iguales(leido, nuevo_valor):
-                return _fail("verify falló: la propiedad quedó con otro valor", {
-                        "esperado": _a_json(nuevo_valor),
-                        "leido": _a_json(leido),
-                }, "node_set_property")
-        if not _variantes_iguales(viejo_valor, leido):
-                _escrituras += 1
-                _notificar_mutacion("node_set_property", args)
-        return _ok({ "propiedad": propiedad, "valor": _a_json(leido) })
+	var ruta := String(args.get("ruta", ""))
+	var obj := _resolver_objeto(ruta)
+	if obj == null:
+		return _fail("El nodo o recurso no existe: %s" % ruta, null, "node_set_property")
+	var propiedad := String(args.get("propiedad", ""))
+	var prop_info := _obtener_info_propiedad(obj, propiedad)
+	if prop_info.is_empty():
+		return _fail("La propiedad no existe en %s (%s): %s" % [_nombre_objeto(obj), obj.get_class(), propiedad], null, "node_set_property")
+
+	var usage := int(prop_info.get("usage", 0))
+	if (usage & PROPERTY_USAGE_READ_ONLY) != 0:
+		return _fail("La propiedad '%s' es de solo lectura en %s (%s)" % [propiedad, _nombre_objeto(obj), obj.get_class()], null, "node_set_property")
+
+	var expected_type := int(prop_info.get("type", TYPE_NIL))
+	var raw_val: Variant = args.get("valor")
+	var nuevo_valor: Variant = _coercionar_para_propiedad(obj, prop_info, raw_val)
+
+	# Si el destino espera un Object (Resource/Node) y el valor quedó en String no resuelto, avisar claramente.
+	if expected_type == TYPE_OBJECT and nuevo_valor is String and String(nuevo_valor) != "":
+		return _fail(
+			"No se pudo resolver el recurso o nodo '%s' para la propiedad '%s' (%s)" % [String(nuevo_valor), propiedad, String(prop_info.get("hint_string", "Object"))],
+			{ "valor_recibido": raw_val, "tipo_esperado": String(prop_info.get("hint_string", "Object")) },
+			"node_set_property"
+		)
+
+	var viejo_valor: Variant = obj.get(propiedad)
+	obj.set(propiedad, nuevo_valor)
+	var leido: Variant = obj.get(propiedad)
+
+	if _variantes_iguales(leido, nuevo_valor, propiedad):
+		if not _variantes_iguales(viejo_valor, leido, propiedad):
+			_escrituras += 1
+			_notificar_mutacion("node_set_property", args)
+		return _ok({ "propiedad": propiedad, "valor": _a_json(leido) })
+
+	# Si Godot aplicó clamping o normalización numérica/vectorial/color manteniendo el tipo esperado,
+	# devolvemos éxito con warning explícito en lugar de bloquear la construcción con un falso error.
+	var tipos_clampeables := [TYPE_INT, TYPE_FLOAT, TYPE_VECTOR2, TYPE_VECTOR2I, TYPE_VECTOR3, TYPE_VECTOR3I, TYPE_VECTOR4, TYPE_COLOR, TYPE_QUATERNION]
+	if typeof(leido) == typeof(nuevo_valor) and tipos_clampeables.has(typeof(leido)):
+		if not _variantes_iguales(viejo_valor, leido, propiedad):
+			_escrituras += 1
+			_notificar_mutacion("node_set_property", args)
+		return _ok({
+			"propiedad": propiedad,
+			"valor": _a_json(leido),
+			"solicitado": _a_json(nuevo_valor),
+			"warning": "Godot ajustó/clampeó '%s' de %s a %s" % [propiedad, str(nuevo_valor), str(leido)],
+		})
+
+	return _fail("verify falló: la propiedad quedó con otro valor", {
+		"esperado": _a_json(nuevo_valor),
+		"leido": _a_json(leido),
+		"tipo_esperado": type_string(expected_type),
+	}, "node_set_property")
 
 
 func _t_node_get_property(args: Dictionary) -> Dictionary:
-        var nodo := _resolver_nodo(String(args.get("ruta", "")))
-        if nodo == null:
-                return _fail("El nodo no existe: %s" % String(args.get("ruta", "")), null, "node_get_property")
-        var propiedad := String(args.get("propiedad", ""))
-        if not _propiedad_existe(nodo, propiedad):
-                return _fail("La propiedad no existe en %s (%s): %s" % [nodo.name, nodo.get_class(), propiedad], null, "node_get_property")
-        return _ok({ "propiedad": propiedad, "valor": _a_json(nodo.get(propiedad)) })
+	var ruta := String(args.get("ruta", ""))
+	var obj := _resolver_objeto(ruta)
+	if obj == null:
+		return _fail("El nodo o recurso no existe: %s" % ruta, null, "node_get_property")
+	var propiedad := String(args.get("propiedad", ""))
+	if not _propiedad_existe(obj, propiedad):
+		return _fail("La propiedad no existe en %s (%s): %s" % [_nombre_objeto(obj), obj.get_class(), propiedad], null, "node_get_property")
+	return _ok({ "propiedad": propiedad, "valor": _a_json(obj.get(propiedad)) })
 
 
 func _t_node_call_method(args: Dictionary) -> Dictionary:
-        var nodo := _resolver_nodo(String(args.get("ruta", "")))
-        if nodo == null:
-                return _fail("El nodo no existe: %s" % String(args.get("ruta", "")), null, "node_call_method")
-        var metodo := String(args.get("metodo", ""))
-        if not nodo.has_method(metodo):
-                return _fail("El método no existe en %s (%s): %s" % [nodo.name, nodo.get_class(), metodo], null, "node_call_method")
-        var argumentos: Array = []
-        for a in args.get("args", []):
-                argumentos.append(_a_variant(a))
-        var hash_antes := _hash_estado()
-        var retorno: Variant = nodo.callv(metodo, argumentos)
-        var hash_despues := _hash_estado()
-        var evidencia := { "retorno": _a_json(retorno), "cambio_estado": hash_antes != hash_despues }
-        if args.has("esperado") and args.get("esperado") != null:
-                var esperado := _a_variant(args.get("esperado"))
-                if not _variantes_iguales(retorno, esperado):
-                        return _fail("El retorno no coincide con 'esperado'", {
-                                "retorno": _a_json(retorno),
-                                "esperado": _a_json(esperado),
-                        }, "node_call_method")
-                evidencia["esperado_verificado"] = true
-        return _ok(evidencia)
+	var ruta := String(args.get("ruta", ""))
+	var obj := _resolver_objeto(ruta)
+	if obj == null:
+		return _fail("El nodo o recurso no existe: %s" % ruta, null, "node_call_method")
+	var metodo := String(args.get("metodo", ""))
+	if not obj.has_method(metodo):
+		return _fail("El método no existe en %s (%s): %s" % [_nombre_objeto(obj), obj.get_class(), metodo], null, "node_call_method")
+	var argumentos: Array = []
+	for a in args.get("args", []):
+		argumentos.append(_a_variant(a))
+	var hash_antes := _hash_estado()
+	var retorno: Variant = obj.callv(metodo, argumentos)
+	var hash_despues := _hash_estado()
+	var evidencia := { "retorno": _a_json(retorno), "cambio_estado": hash_antes != hash_despues }
+	if args.has("esperado") and args.get("esperado") != null:
+		var esperado := _a_variant(args.get("esperado"))
+		if not _variantes_iguales(retorno, esperado):
+			return _fail("El retorno no coincide con 'esperado'", {
+				"retorno": _a_json(retorno),
+				"esperado": _a_json(esperado),
+			}, "node_call_method")
+		evidencia["esperado_verificado"] = true
+	return _ok(evidencia)
 
 
 func _t_node_connect_signal(args: Dictionary) -> Dictionary:
@@ -751,50 +1311,82 @@ func _t_script_write(args: Dictionary) -> Dictionary:
 
 
 func _t_script_compile(args: Dictionary) -> Dictionary:
-        var ruta := String(args.get("ruta", ""))
-        var error_ruta := _validar_ruta_proyecto(ruta, PackedStringArray(["gd"]))
-        if error_ruta != "":
-                return _fail(error_ruta, null, "script_compile")
-        var fuente := _leer_archivo(ruta)
-        if fuente == "":
-                return _fail("El script no existe o está vacío: %s" % ruta, null, "script_compile")
-        var gd := GDScript.new()
-        gd.source_code = fuente
-        var error_compile := gd.reload()
-        if error_compile != OK:
-                # El detalle línea/carácter lo imprime el motor al log (logcat en Android);
-                # el análisis estático ya cubre los errores de política con línea exacta.
-                return _fail("El script no compila: %s (detalle línea/carácter en el log del motor)" % error_string(error_compile), {
-                        "codigo_error": error_compile,
-                        "ruta": ruta,
-                }, "script_compile")
-        # Verify: compila y expone su clase base (PUENTE.md §2.12).
-        return _ok({ "ruta": ruta, "clase_base": String(gd.get_instance_base_type()) })
+	var ruta := String(args.get("ruta", ""))
+	var error_ruta := _validar_ruta_proyecto(ruta, PackedStringArray(["gd"]))
+	if error_ruta != "":
+		return _fail(error_ruta, null, "script_compile")
+	var fuente := _leer_archivo(ruta)
+	if fuente == "":
+		return _fail("El script no existe o está vacío: %s" % ruta, null, "script_compile")
+	var gd := GDScript.new()
+	gd.source_code = fuente
+	var error_compile := gd.reload()
+	if error_compile != OK:
+		return _fail("El script no compila (%s): %s (detalle línea/carácter en el log del motor)" % [error_string(error_compile), ruta], {
+			"codigo_error": error_compile,
+			"ruta": ruta,
+		}, "script_compile")
+	# Verify: compila y expone su clase base (PUENTE.md §2.12).
+	return _ok({ "ruta": ruta, "clase_base": String(gd.get_instance_base_type()) })
 
 
 func _t_script_attach(args: Dictionary) -> Dictionary:
-        var nodo := _resolver_nodo(String(args.get("nodo", "")))
-        if nodo == null:
-                return _fail("El nodo no existe: %s" % String(args.get("nodo", "")), null, "script_attach")
-        var ruta_script := String(args.get("ruta_script", ""))
-        var error_ruta := _validar_ruta_proyecto(ruta_script, PackedStringArray(["gd"]))
-        if error_ruta != "":
-                return _fail(error_ruta, null, "script_attach")
-        var gd := load(_ruta_escritura(ruta_script)) as GDScript
-        if gd == null:
-                gd = load(ruta_script) as GDScript
-        if gd == null:
-                return _fail("No se pudo cargar el script como GDScript: %s" % ruta_script, null, "script_attach")
-        nodo.set_script(gd)
-        # Verify: get_script() devuelve la ruta adjunta (PUENTE.md §2.13).
-        var script_puesto := nodo.get_script() as GDScript
-        if script_puesto == null:
-                return _fail("verify falló: get_script() devolvió null", null, "script_attach")
-        var ruta_puesta := String(script_puesto.resource_path)
-        if ruta_puesta != "" and ruta_puesta != ruta_script and ruta_puesta != _ruta_escritura(ruta_script):
-                return _fail("verify falló: el script adjunto es otro (%s)" % ruta_puesta, null, "script_attach")
-        _escrituras += 1
-        return _ok({ "nodo": str(nodo.get_path()), "ruta_script": ruta_script })
+	var ruta_nodo := String(args.get("nodo", "")).strip_edges()
+	if _es_recurso_en_cache(ruta_nodo):
+		return _fail("script_attach solo puede adjuntar scripts a un Node del SceneTree, no a un Resource en caché: %s" % ruta_nodo, null, "script_attach")
+	var nodo := _resolver_nodo(ruta_nodo)
+	if nodo == null:
+		return _fail("El nodo no existe: %s" % ruta_nodo, null, "script_attach")
+	var ruta_script := String(args.get("ruta_script", args.get("ruta", ""))).strip_edges()
+	var error_ruta := _validar_ruta_proyecto(ruta_script, PackedStringArray(["gd"]))
+	if error_ruta != "":
+		return _fail(error_ruta, null, "script_attach")
+	if not _archivo_existe(ruta_script):
+		return _fail("El archivo de script no existe: %s" % ruta_script, null, "script_attach")
+	var fuente := _leer_archivo(ruta_script)
+	if fuente.strip_edges() == "":
+		return _fail("El archivo de script está vacío: %s" % ruta_script, null, "script_attach")
+
+	var ruta_carga := ruta_script if FileAccess.file_exists(ruta_script) else _ruta_escritura(ruta_script)
+	var gd := ResourceLoader.load(ruta_carga, "GDScript", ResourceLoader.CACHE_MODE_REPLACE) as GDScript
+	if gd == null:
+		gd = load(ruta_carga) as GDScript
+	if gd == null:
+		gd = GDScript.new()
+		gd.source_code = fuente
+	elif gd.source_code != fuente:
+		gd.source_code = fuente
+
+	var err_reload := gd.reload()
+	if err_reload != OK:
+		return _fail(
+			"No se puede adjuntar '%s' porque no compila (%s). Corrige la sintaxis con script_write y verifica con script_compile." % [ruta_script, error_string(err_reload)],
+			{ "codigo_error": err_reload, "ruta_script": ruta_script },
+			"script_attach"
+		)
+
+	var base_type := String(gd.get_instance_base_type())
+	if base_type != "" and not nodo.is_class(base_type):
+		return _fail(
+			"Script incompatible: '%s' declara 'extends %s', pero '%s' es de clase '%s'. Cambia 'extends %s' o adjunta a un %s." % [ruta_script, base_type, str(nodo.get_path()), nodo.get_class(), nodo.get_class(), base_type],
+			{ "clase_nodo": nodo.get_class(), "clase_base_script": base_type, "ruta_script": ruta_script },
+			"script_attach"
+		)
+
+	nodo.set_script(gd)
+	# Verify: get_script() devuelve la ruta adjunta (PUENTE.md §2.13).
+	var script_puesto := nodo.get_script() as GDScript
+	if script_puesto == null:
+		return _fail(
+			"verify falló: get_script() devolvió null tras set_script() (nodo=%s [%s], base_script=%s, ruta=%s)" % [str(nodo.get_path()), nodo.get_class(), base_type, ruta_script],
+			{ "clase_nodo": nodo.get_class(), "clase_base_script": base_type, "ruta_script": ruta_script },
+			"script_attach"
+		)
+	var ruta_puesta := String(script_puesto.resource_path)
+	if ruta_puesta != "" and ruta_puesta != ruta_script and ruta_puesta != _ruta_escritura(ruta_script):
+		return _fail("verify falló: el script adjunto es otro (%s)" % ruta_puesta, null, "script_attach")
+	_escrituras += 1
+	return _ok({ "nodo": str(nodo.get_path()), "ruta_script": ruta_script, "clase_base": base_type })
 
 
 func _t_list_allowed_apis(args: Dictionary) -> Dictionary:

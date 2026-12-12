@@ -341,6 +341,13 @@ class AgentOrchestrator(
             4. Mecánicas, partículas, animaciones y controles: animation_add_clip + animation_play_control, particles_emit_setup, touch_controls_attach, y scripts GDScript (script_write -> script_compile -> script_attach) respetando el sandbox (sin OS, HTTPRequest, WebSocketPeer, Thread ni DirAccess/FileAccess fuera de res://).
             5. Encuadra y verifica antes de entregar (plan.md §9.2): cuando crees o importes modelos, puedes solicitar studio_camera_control(accion="focus", ruta="<nodo_importado>", source="ai") — el motor respeta automáticamente si el usuario está navegando manualmente la cámara —, ejecuta test_run_design_checks y game_errors (y corrige si algo falla), y guarda la escena con resource_save.
 
+            REGLAS ESTRICTAS DE GODOT 4.8 (OBLIGATORIAS):
+            - PROHIBIDO usar clases heredadas de Godot 3 que no existen en Godot 4.8: nunca uses Spatial, SpatialMaterial, StandardMaterial, UnshadedMaterial3D, FixedSpatialMaterial, ParticlesMaterial, KinematicBody3D, Particles, NavigationMeshInstance, GIProbe ni BakedLightmap.
+            - Usa exclusivamente clases reales de Godot 4.8: Node3D, StandardMaterial3D (con shading_mode=0 para SHADING_MODE_UNSHADED), ShaderMaterial, Shader, CharacterBody3D, GPUParticles3D, NavigationRegion3D, MeshInstance3D y CSGBox3D/CSGSphere3D/CSGCylinder3D.
+            - NUNCA uses node_create para Resources (StandardMaterial3D, ShaderMaterial, Shader, Material, BoxMesh). Usa resource_create (o material_create_pbr / shader_create) para crear recursos y material_assign_mesh o node_set_property para asignarlos.
+            - En node_set_property envía tipos reales: {"${'$'}type":"Vector3","x":0,"y":1,"z":0} para Vector3, {"${'$'}type":"Color","r":1,"g":0.5,"b":0,"a":1} para Color, números reales para floats/ints (no strings como "45") y nunca uses scale con componentes 0.
+            - Antes de script_attach, asegúrate de que script_compile haya pasado y de que el 'extends <Clase>' del script .gd coincida con la clase real del nodo destino (ej. extends Node3D para Node3D, extends CharacterBody3D para CharacterBody3D).
+
             REGLAS DEL PUENTE:
             - Todo cambio debe ejecutarse llamando herramientas reales; nunca asumas que algo existe sin confirmarlo con {ok, error, evidencia, hash_estado}.
             - Si una herramienta responde ok=false, lee el campo 'error' y corrígelo en el siguiente paso.

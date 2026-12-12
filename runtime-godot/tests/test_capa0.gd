@@ -57,6 +57,7 @@ func _ejecutar_suite() -> void:
         await _pruebas_contrato()
         await _pruebas_classdb()
         await _pruebas_arbol()
+        await _pruebas_recursos_y_sanitizacion()
         await _pruebas_scripts()
         await _pruebas_recursos_ajustes()
         await _pruebas_partida()
@@ -230,6 +231,90 @@ func _pruebas_scripts() -> void:
                 _llamar("script_write", { "ruta": "/etc/passwd", "fuente": "extends Node" }).get("ok", true) == false)
 
         _llamar("node_delete", { "ruta": "/root/NodoConScript" })
+
+        # Errores claros en script_attach: clase incompatible, sintaxis rota y target Resource.
+        var r_incomp := _llamar("script_write", {
+                "ruta": "res://generado/test_char_only.gd",
+                "fuente": "extends CharacterBody3D\nfunc _ready():\n\tpass\n",
+        })
+        _check("script_write CharacterBody3D válido", r_incomp.get("ok", false) == true)
+        var r_node_plain := _llamar("node_create", { "padre": "/root", "clase": "Node3D", "nombre": "Nodo3DIncompatible" })
+        var r_att_incomp := _llamar("script_attach", { "nodo": "/root/Nodo3DIncompatible", "ruta_script": "res://generado/test_char_only.gd" })
+        _check("script_attach detecta clase incompatible antes de set_script",
+                r_att_incomp.get("ok", true) == false and String(r_att_incomp.get("error", "")).contains("CharacterBody3D"))
+        var r_att_bad_syntax := _llamar("script_attach", { "nodo": "/root/Nodo3DIncompatible", "ruta_script": "res://tests/data/malo_sintaxis.gd" })
+        _check("script_attach rechaza script con sintaxis rota con mensaje claro",
+                r_att_bad_syntax.get("ok", true) == false and String(r_att_bad_syntax.get("error", "")).contains("compila"))
+        _llamar("node_delete", { "ruta": "/root/Nodo3DIncompatible" })
+        _llamar("resource_create", { "clase": "StandardMaterial3D", "nombre": "MatSinScript" })
+        var r_att_res := _llamar("script_attach", { "nodo": "MatSinScript", "ruta_script": "res://tests/data/valido_marca.gd" })
+        _check("script_attach rechaza Resource en caché con mensaje claro",
+                r_att_res.get("ok", true) == false and String(r_att_res.get("error", "")).contains("Resource"))
+
+
+func _pruebas_recursos_y_sanitizacion() -> void:
+        print("-- resource_create / sanitización Godot 3→4 / coerción node_set_property")
+        var r_rc := _llamar("resource_create", {
+                "clase": "StandardMaterial3D",
+                "nombre": "MatPBRTest",
+                "propiedades": { "albedo_color": "#ff4400", "roughness": "0.25", "shading_mode": "SHADING_MODE_UNSHADED" },
+        })
+        _check("resource_create StandardMaterial3D ok", r_rc.get("ok", false) == true
+                and String(r_rc.get("evidencia", {}).get("clase", "")) == "StandardMaterial3D"
+                and bool(r_rc.get("evidencia", {}).get("en_cache", false)) == true)
+
+        var r_nc_mat := _llamar("node_create", { "padre": "/root", "clase": "ShaderMaterial", "nombre": "MatShaderFallback" })
+        _check("node_create con Resource (ShaderMaterial) guarda en caché sin fallar",
+                r_nc_mat.get("ok", false) == true and String(r_nc_mat.get("evidencia", {}).get("kind", "")) == "resource")
+
+        var r_nc_sh := _llamar("node_create", { "padre": "/root", "clase": "Shader", "nombre": "ShaderFallback" })
+        _check("node_create con Shader guarda en caché sin fallar",
+                r_nc_sh.get("ok", false) == true and String(r_nc_sh.get("evidencia", {}).get("clase", "")) == "Shader")
+
+        # Sanitización de clases heredadas de Godot 3
+        var r_g3_spatial := _llamar("node_create", { "padre": "/root", "clase": "Spatial", "nombre": "NodoSpatialLegacy" })
+        _check("Godot 3 Spatial -> Node3D sanitizado",
+                r_g3_spatial.get("ok", false) == true and String(r_g3_spatial.get("evidencia", {}).get("clase", "")) == "Node3D")
+        var r_g3_unshaded := _llamar("resource_create", { "clase": "UnshadedMaterial3D", "nombre": "MatUnshadedLegacy" })
+        _check("Godot 3 UnshadedMaterial3D -> StandardMaterial3D unshaded",
+                r_g3_unshaded.get("ok", false) == true and String(r_g3_unshaded.get("evidencia", {}).get("clase", "")) == "StandardMaterial3D")
+        var r_g3_spmat := _llamar("node_create", { "padre": "/root", "clase": "SpatialMaterial", "nombre": "MatSpatialLegacy" })
+        _check("Godot 3 SpatialMaterial -> StandardMaterial3D",
+                r_g3_spmat.get("ok", false) == true and String(r_g3_spmat.get("evidencia", {}).get("clase", "")) == "StandardMaterial3D")
+        var r_g3_std := _llamar("node_create", { "padre": "/root", "clase": "StandardMaterial", "nombre": "MatStdLegacy" })
+        _check("Godot 3 StandardMaterial -> StandardMaterial3D",
+                r_g3_std.get("ok", false) == true and String(r_g3_std.get("evidencia", {}).get("clase", "")) == "StandardMaterial3D")
+
+        # Coerción estricta y tolerancia de verify en node_set_property
+        var r_mi := _llamar("node_create", { "padre": "/root", "clase": "MeshInstance3D", "nombre": "MeshCoercionTest" })
+        _check("crea MeshInstance3D", r_mi.get("ok", false) == true)
+        var r_mesh := _llamar("node_set_property", {
+                "ruta": "/root/MeshCoercionTest", "propiedad": "mesh",
+                "valor": { "$type": "BoxMesh", "size": [2, "3.5", 4] },
+        })
+        _check("node_set_property mesh con BoxMesh + array/string coerción", r_mesh.get("ok", false) == true)
+        var r_mat_assign := _llamar("node_set_property", {
+                "ruta": "/root/MeshCoercionTest", "propiedad": "material_override",
+                "valor": "res_mem://MatPBRTest",
+        })
+        _check("node_set_property material_override desde _resource_cache", r_mat_assign.get("ok", false) == true)
+        var r_rot_deg := _llamar("node_set_property", {
+                "ruta": "/root/MeshCoercionTest", "propiedad": "rotation_degrees",
+                "valor": { "x": "180", "y": 45, "z": 0 },
+        })
+        _check("node_set_property rotation_degrees con strings/sin $type y equivalencia Euler", r_rot_deg.get("ok", false) == true)
+        var r_scale_clamp := _llamar("node_set_property", {
+                "ruta": "/root/MeshCoercionTest", "propiedad": "scale",
+                "valor": [0, 0, 0],
+        })
+        _check("node_set_property scale=0 tolera clamping sin error fatal", r_scale_clamp.get("ok", false) == true)
+        var r_mat_edit := _llamar("node_set_property", {
+                "ruta": "MatPBRTest", "propiedad": "roughness", "valor": "0.6",
+        })
+        _check("node_set_property sobre Resource en caché (roughness string->float)", r_mat_edit.get("ok", false) == true)
+
+        _llamar("node_delete", { "ruta": "/root/MeshCoercionTest" })
+        _llamar("node_delete", { "ruta": "/root/NodoSpatialLegacy" })
 
 
 func _pruebas_recursos_ajustes() -> void:

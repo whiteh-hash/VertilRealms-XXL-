@@ -148,12 +148,12 @@ static func _t_shader_create(bridge: Node, args: Dictionary) -> Dictionary:
 static func _resolve_material(bridge: Node, args: Dictionary) -> Dictionary:
     var ruta_mat := String(args.get("ruta_material", "")).strip_edges()
     if ruta_mat != "":
-        var phys := String(bridge.call("_ruta_escritura", ruta_mat))
-        var load_path := ruta_mat if ResourceLoader.exists(ruta_mat) else phys
-        var res := load(load_path) as Material
-        if res == null:
-            return { "ok": false, "error": "No se pudo cargar Material desde: %s" % ruta_mat }
-        return { "ok": true, "material": res, "save_path": phys }
+        var cached := bridge.call("_resolver_recurso_o_cache", ruta_mat) as Material
+        if cached != null:
+            var is_disk_path := (ruta_mat.begins_with("res://") or ruta_mat.begins_with("user://unbound/")) and ruta_mat.ends_with(".tres")
+            var phys := String(bridge.call("_ruta_escritura", ruta_mat)) if is_disk_path else ""
+            return { "ok": true, "material": cached, "save_path": phys }
+        return { "ok": false, "error": "No se pudo cargar Material desde: %s" % ruta_mat }
 
     var nodo_path := String(args.get("nodo", "")).strip_edges()
     if nodo_path != "":
@@ -260,9 +260,7 @@ static func _t_material_assign_mesh(bridge: Node, args: Dictionary) -> Dictionar
         mat_arg = String(args.get("ruta_material", "")).strip_edges()
     if mat_arg is String:
         var mpath := String(mat_arg).strip_edges()
-        var phys := String(bridge.call("_ruta_escritura", mpath))
-        var lpath := mpath if ResourceLoader.exists(mpath) else phys
-        mat = load(lpath) as Material
+        mat = bridge.call("_resolver_recurso_o_cache", mpath) as Material
     elif mat_arg is Dictionary:
         var md := mat_arg as Dictionary
         mat = UnboundVisualFx.create_pbr_material(

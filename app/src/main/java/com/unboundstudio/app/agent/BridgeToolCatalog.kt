@@ -4,8 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Catálogo tipado de las 80 herramientas (Capa 0 + Capa 1 + Fase 2 + Fase 3 + Fase 5 Universal Assets) de GodotBridge (PUENTE.md v1.4):
- * - Capa 0: 24 genéricos de reflexión + ping + studio_camera_control (26)
+ * Catálogo tipado de las 81 herramientas (Capa 0 + Capa 1 + Fase 2 + Fase 3 + Fase 5 Universal Assets) de GodotBridge (PUENTE.md v1.4):
+ * - Capa 0: 25 genéricos de reflexión + ping + studio_camera_control (27)
  * - Capa 1 (§3.1): 11 compuestos universales sobre los 6 Servicios Base
  * - Capa 1 (§3.2): 5 bloques Opt-In
  * - Fase 2 (§4): 14 herramientas de presentación, shaders, PBR, animación y audio 2D/3D
@@ -59,6 +59,7 @@ object BridgeToolCatalog {
             "script_write",
             "script_compile",
             "script_attach",
+            "resource_create",
             "resource_load",
             "resource_save",
             "game_run",
@@ -181,10 +182,10 @@ object BridgeToolCatalog {
         tool(
             "node_create",
             "capa0",
-            "Crea un nodo real en el árbol de escenas bajo el nodo padre. Usa CSGBox3D, CSGSphere3D, CSGCylinder3D o MeshInstance3D para geometría 3D.",
+            "Crea un nodo real (subclase de Node) en el árbol de escenas bajo el nodo padre. NUNCA uses clases de Godot 3 (Spatial, SpatialMaterial, UnshadedMaterial3D, KinematicBody3D, Particles). Para materiales o shaders usa resource_create o material_create_pbr.",
             obj(
                 "padre" to strProp("Ruta del padre, ej. /root o /root/VertilSandbox"),
-                "clase" to strProp("Clase Godot válida: Node3D, CSGBox3D, CSGSphere3D, CSGCylinder3D, MeshInstance3D, CharacterBody3D, StaticBody3D"),
+                "clase" to strProp("Clase Node de Godot 4.8: Node3D, CSGBox3D, CSGSphere3D, CSGCylinder3D, MeshInstance3D, CharacterBody3D, StaticBody3D, GPUParticles3D"),
                 "nombre" to strProp("Nombre único del nodo"),
             ),
             req("padre", "clase", "nombre"),
@@ -194,11 +195,11 @@ object BridgeToolCatalog {
         tool(
             "node_set_property",
             "capa0",
-            "Asigna una propiedad en un nodo vivo y verifica su lectura. Soporta \$type: Vector3, Color, BoxMesh (size), SphereMesh (radius, height), CylinderMesh (top_radius, bottom_radius, height), CapsuleMesh, PlaneMesh (size).",
+            "Asigna una propiedad en un nodo vivo o recurso en caché (res_mem://<nombre>) y verifica su lectura. Convierte strings/arrays/\$type a Vector3, Vector2, Color, Quaternion, BoxMesh, SphereMesh, CylinderMesh, CapsuleMesh, PlaneMesh, StandardMaterial3D, ShaderMaterial o Shader.",
             obj(
-                "ruta" to strProp("Ruta del nodo"),
-                "propiedad" to strProp("Nombre de propiedad Godot (position, rotation_degrees, scale, size, radius, height, visible, mesh, etc.)"),
-                "valor" to anyProp("Valor JSON o tipado con \$type"),
+                "ruta" to strProp("Ruta del nodo o ID de recurso en caché (res_mem://<nombre> o alias)"),
+                "propiedad" to strProp("Nombre de propiedad Godot 4 (position, rotation_degrees, scale, size, radius, height, visible, mesh, material_override, albedo_color, shading_mode, etc.)"),
+                "valor" to anyProp("Valor JSON, \$type, array [x,y,z], color '#rrggbb' o ID de recurso en caché"),
             ),
             req("ruta", "propiedad", "valor"),
         ),
@@ -236,6 +237,18 @@ object BridgeToolCatalog {
         tool("script_compile", "capa0", "Compila un script GDScript y devuelve errores reales de línea y columna si existen.", obj("ruta" to strProp("Ruta del .gd")), req("ruta")),
         tool("script_attach", "capa0", "Adjunta un script GDScript compilado a un nodo existente.", obj("nodo" to strProp("Ruta del nodo"), "ruta_script" to strProp("Ruta del .gd")), req("nodo", "ruta_script")),
         tool("list_allowed_apis", "capa0", "Devuelve la lista negra vigente del sandbox GDScript.", obj()),
+        tool(
+            "resource_create",
+            "capa0",
+            "Instancia un Resource de Godot 4.8 en caché en memoria (_resource_cache) sin añadirlo al SceneTree. Úsalo para StandardMaterial3D, ShaderMaterial, Shader, BoxMesh, SphereMesh, etc.",
+            obj(
+                "clase" to strProp("Clase Resource válida de Godot 4.8: StandardMaterial3D, ShaderMaterial, Shader, BoxMesh, SphereMesh, CylinderMesh, CapsuleMesh, PlaneMesh, ParticleProcessMaterial"),
+                "nombre" to strProp("Alias único del recurso en caché (devuelve res_mem://<nombre>)"),
+                "propiedades" to objProp("Propiedades iniciales opcionales (ej. albedo_color, shading_mode, metallic, roughness, code)"),
+                "ruta" to strProp("Ruta opcional res://...tres o .gdshader para persistir en disco"),
+            ),
+            req("clase", "nombre"),
+        ),
         tool("resource_load", "capa0", "Carga un recurso .tscn/.tres/.gd del proyecto.", obj("ruta" to strProp("Ruta del recurso"), "tipo" to strProp("Tipo esperado opcional")), req("ruta")),
         tool("resource_save", "capa0", "Guarda una escena (.tscn) o recurso a disco y verifica re-carga.", obj("ruta" to strProp("Ruta destino res://...tscn"), "nodo" to strProp("Ruta del nodo raíz a empaquetar")), req("ruta")),
         tool("project_settings_get", "capa0", "Lee un ajuste de ProjectSettings.", obj("clave" to strProp("Clave de ProjectSettings")), req("clave")),
