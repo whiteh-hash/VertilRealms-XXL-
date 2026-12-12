@@ -16,6 +16,17 @@ object BridgeToolCatalog {
 
     val allTools: List<ToolDefinition> by lazy { buildCatalog() }
 
+    /** Disparador por palabra completa para escenas de agua/mar/clima (barco, huracán, etc.). */
+    private val seaWeatherTrigger: java.util.regex.Pattern =
+        java.util.regex.Pattern.compile(
+            "\\b(mar|agua|barco|ola|olas|oleaje|huracan|tormenta|clima|soleado|tiempo|viento|rio|lago|oceano|isla|pesca|velero|conducir|manejar|pilotar|vehiculo)\\b"
+        )
+
+    /** Quita diacríticos para que "huracán"/"río" disparen igual que "huracan"/"rio". */
+    private fun normalizarSinAcentos(texto: String): String =
+        java.text.Normalizer.normalize(texto, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+
     fun selectTools(prompt: String, scope: AgentToolScope): List<ToolDefinition> {
         val all = allTools
         return when (scope) {
@@ -39,8 +50,10 @@ object BridgeToolCatalog {
     }
 
     /**
-     * Mantiene entre ~22 y 34 herramientas relevantes por turno según plan.md §8.6
-     * priorizando Capa 0 esencial y herramientas de dominio/assets pedidas por el prompt.
+     * Selecciona las herramientas relevantes por turno priorizando la Capa 0 esencial
+     * y todas las herramientas de dominio/assets activadas por el prompt. Sin recorte
+     * arbitrario: el límite anterior (34) dejaba fuera las 16 herramientas de assets
+     * y el agente no podía importar modelos ni poblar mundos con semilla.
      */
     private fun selectAutoTools(prompt: String, all: List<ToolDefinition>): List<ToolDefinition> {
         val lower = prompt.lowercase()
@@ -149,6 +162,23 @@ object BridgeToolCatalog {
                 triggeredNames.addAll(listOf("occluder_generate", "pool_configure"))
             }
         }
+        if (seaWeatherTrigger.matcher(normalizarSinAcentos(lower)).find()) {
+            triggeredNames.addAll(
+                listOf(
+                    "chunk_stream_configure",
+                    "biome_define",
+                    "procedural_seed_set",
+                    "multimesh_populate",
+                    "entity_density_define",
+                    "environment_setup",
+                    "light_setup_shadows",
+                    "shader_create",
+                    "shader_set_param",
+                    "touch_controls_attach",
+                    "input_action_bind",
+                ),
+            )
+        }
         if (lower.contains("asset") || lower.contains("modelo") || lower.contains("gltf") ||
             lower.contains("glb") || lower.contains("obj") || lower.contains("fbx") ||
             lower.contains("textura") || lower.contains("hdri") || lower.contains("cielo") ||
@@ -242,11 +272,10 @@ object BridgeToolCatalog {
         val selectedNames = LinkedHashSet<String>(essentialCapa0)
         selectedNames.addAll(triggeredNames)
         for (defName in recommendedDefaults) {
-            if (selectedNames.size >= 34) break
             selectedNames.add(defName)
         }
 
-        return all.filter { it.name in selectedNames }.take(34)
+        return all.filter { it.name in selectedNames }
     }
 
     private fun buildCatalog(): List<ToolDefinition> = listOf(
@@ -464,14 +493,14 @@ object BridgeToolCatalog {
         tool("mesh_import_validate", "fase2", "Valida presupuesto móvil de triángulos y normales sin mutar estado.", obj("ruta" to strProp("Ruta Mesh/.tscn"), "nodo" to strProp("O ruta de nodo"), "budget_triangles" to intProp("Presupuesto máximo"), "require_normals" to boolProp("Exigir normales"))),
 
         // --- Fase 3 World & Streaming (8) ---
-        tool("chunk_stream_configure", "fase3", "Configura streaming de chunks por foco alrededor del jugador.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "streamer" to strProp("Ruta existente opcional"), "chunk_size" to numProp("Tamaño de chunk"), "active_radius" to intProp("Radio en chunks"), "step_now" to boolProp("Actualizar ahora"))),
-        tool("biome_define", "fase3", "Define un bioma procedural por rango de altura y color PBR.", obj("streamer" to strProp("Ruta UnboundWorldStreaming"), "padre" to strProp("Padre si crea nuevo"), "id" to strProp("ID del bioma"), "min_height" to numProp("Altura mín"), "max_height" to numProp("Altura máx"), "ground_color" to objProp("Color r,g,b,a")), req("id")),
+        tool("chunk_stream_configure", "fase3", "Configura streaming de chunks por foco alrededor del jugador; el terreno sale desplazado con ruido y sin costuras entre chunks.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "streamer" to strProp("Ruta existente opcional"), "chunk_size" to numProp("Tamaño de chunk"), "active_radius" to intProp("Radio en chunks"), "ground_subdivisions" to intProp("Subdivisiones de la malla del suelo por chunk (0 = plano)"), "focus_position" to objProp("Vector3 x,y,z del foco inicial"), "target" to strProp("Ruta del nodo foco opcional"), "create_ground_mesh" to boolProp("Crear malla de suelo"), "auto_step" to boolProp("Seguir al foco cada frame"), "step_now" to boolProp("Actualizar ahora"))),
+        tool("biome_define", "fase3", "Define un bioma procedural por rango de altura, color PBR y multiplicador de densidad.", obj("streamer" to strProp("Ruta UnboundWorldStreaming"), "padre" to strProp("Padre si crea nuevo"), "id" to strProp("ID del bioma"), "min_height" to numProp("Altura mín"), "max_height" to numProp("Altura máx"), "ground_color" to objProp("Color r,g,b,a"), "roughness" to numProp("0..1"), "metallic" to numProp("0..1"), "density_multiplier" to numProp("Multiplicador de densidad de decoración 0..4")), req("id")),
         tool("procedural_seed_set", "fase3", "Fija semilla determinista y FastNoiseLite en el streamer.", obj("streamer" to strProp("Ruta UnboundWorldStreaming"), "padre" to strProp("Padre si crea nuevo"), "seed" to intProp("Semilla numérica"), "frequency" to numProp("Frecuencia de ruido"), "height_amplitude" to numProp("Amplitud de altura")), req("seed")),
-        tool("multimesh_populate", "fase3", "Puebla un MultiMeshInstance3D con instancias sembradas y acopladas a la altura del terreno si existe UnboundWorldStreaming.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "streamer" to strProp("Ruta opcional de UnboundWorldStreaming"), "shape" to strProp("tree|grass|rock|box|sphere|cylinder"), "count" to intProp("Número de instancias"), "area_size" to objProp("Vector2 x,y"), "seed" to intProp("Semilla determinista opcional"), "use_colors" to boolProp("Variación orgánica de color por instancia"), "min_scale" to numProp("Escala mínima opcional"), "max_scale" to numProp("Escala máxima opcional"), "albedo_color" to objProp("Color PBR opcional r,g,b,a")), req("padre")),
+        tool("multimesh_populate", "fase3", "Puebla un MultiMeshInstance3D con instancias sembradas y acopladas a la altura del terreno si existe UnboundWorldStreaming.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "streamer" to strProp("Ruta opcional de UnboundWorldStreaming"), "shape" to strProp("tree|grass|rock|box|sphere|cylinder"), "mesh_path" to strProp("Ruta o id res_mem:// de la Mesh a instanciar (opcional)"), "count" to intProp("Número de instancias"), "area_size" to objProp("Vector2 x,y"), "seed" to intProp("Semilla determinista opcional"), "ground_y" to numProp("Altura base Y si no hay streamer"), "use_colors" to boolProp("Variación orgánica de color por instancia"), "min_scale" to numProp("Escala mínima opcional"), "max_scale" to numProp("Escala máxima opcional"), "albedo_color" to objProp("Color PBR opcional r,g,b,a"), "lod_end" to numProp("Fin de rango de visibilidad opcional")), req("padre")),
         tool("occluder_generate", "fase3", "Genera OccluderInstance3D (box, quad, array) para oclusión.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "kind" to strProp("box|quad|array"), "size" to objProp("Vector3 tamaño")), req("padre")),
         tool("impostor_assign", "fase3", "Asigna rango cercano al detalle y proxy billboard lejano.", obj("padre" to strProp("Padre"), "detail_node" to strProp("Nodo detalle"), "impostor_name" to strProp("Nombre del impostor"), "switch_distance" to numProp("Distancia de cambio")), req("detail_node")),
         tool("pool_configure", "fase3", "Crea y pre-calienta un pool reutilizable UnboundNodePool.", obj("padre" to strProp("Padre"), "nombre" to strProp("Nombre"), "node_class" to strProp("Clase de nodo"), "prewarm" to intProp("Instancias iniciales"), "max_capacity" to intProp("Capacidad máxima")), req("padre")),
-        tool("entity_density_define", "fase3", "Define presupuesto de densidad por chunk para entidades o props.", obj("streamer" to strProp("Ruta UnboundWorldStreaming"), "category" to strProp("Categoría"), "per_chunk_max" to intProp("Máximo por chunk"), "total_cap" to intProp("Tope global"), "min_spacing" to numProp("Espaciado mínimo")), req("category")),
+        tool("entity_density_define", "fase3", "Define presupuesto de densidad por chunk y genera decoración procedural (árboles, pasto, rocas) anclada al terreno.", obj("streamer" to strProp("Ruta UnboundWorldStreaming"), "category" to strProp("Categoría (ej. arboles, pasto, rocas)"), "per_chunk_max" to intProp("Máximo por chunk"), "total_cap" to intProp("Tope global"), "min_spacing" to numProp("Espaciado mínimo"), "mesh" to strProp("Primitiva: caja|cilindro|esfera (si no se pasa mesh_res)"), "mesh_res" to strProp("Id res_mem:// o ruta de la Mesh (opcional)"), "color" to objProp("Color r,g,b,a"), "min_scale" to numProp("Escala mínima"), "max_scale" to numProp("Escala máxima"), "y_offset" to numProp("Desplazamiento vertical"), "random_rotation" to boolProp("Rotación aleatoria"), "lod_end" to numProp("Fin de rango de visibilidad")), req("category")),
 
         // --- Fase 5 Bloque B + Sistema Universal: Assets CC0, glTF/OBJ/FBX, PBR, Shaders, Terrenos, Animación, Audio, Fuentes y Exportación ---
         tool("asset_search", "fase5_assets", "Busca assets CC0 en Poly Haven, ambientCG, Shaders & Mundo curado y la colección local.", obj("consulta" to strProp("Término de búsqueda"), "tipo" to strProp("all|model|material|hdri|shader|terrain|animation|audio_other"), "fuente" to strProp("all|polyhaven|ambientcg|vertil_fx"), "lod_only" to boolProp("Filtrar modelos con LODs"))),
