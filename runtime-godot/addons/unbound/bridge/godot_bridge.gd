@@ -393,6 +393,20 @@ func _es_recurso_en_cache(ref: String) -> bool:
 	return _resource_cache.has(texto) or _resource_aliases.has(texto) or _resource_aliases.has(texto.trim_prefix("res_mem://"))
 
 
+func _listar_ids_cache(maximo: int) -> String:
+	var claves := _resource_cache.keys()
+	if claves.is_empty():
+		return " (la caché de recursos está vacía)"
+	var n := mini(maximo, claves.size())
+	var partes := PackedStringArray()
+	for i in range(n):
+		partes.append(String(claves[i]))
+	var nota := "; ids en caché: " + ", ".join(partes)
+	if claves.size() > n:
+		nota += " (+%d más; lista completa con resource_manage list)" % (claves.size() - n)
+	return nota
+
+
 func _a_variant(valor: Variant) -> Variant:
 	if valor == null:
 		return null
@@ -1198,7 +1212,7 @@ func _t_node_set_property(args: Dictionary) -> Dictionary:
 	# Si el destino espera un Object (Resource/Node) y el valor quedó en String no resuelto, avisar claramente.
 	if expected_type == TYPE_OBJECT and nuevo_valor is String and String(nuevo_valor) != "":
 		return _fail(
-			"No se pudo resolver el recurso o nodo '%s' para la propiedad '%s' (%s)" % [String(nuevo_valor), propiedad, String(prop_info.get("hint_string", "Object"))],
+			"No se pudo resolver el recurso o nodo '%s' para la propiedad '%s' (%s). Crea el recurso con resource_create o material_create_pbr: ambos devuelven un id res_mem:// que esta herramienta resuelve%s" % [String(nuevo_valor), propiedad, String(prop_info.get("hint_string", "Object")), _listar_ids_cache(12)],
 			{ "valor_recibido": raw_val, "tipo_esperado": String(prop_info.get("hint_string", "Object")) },
 			"node_set_property"
 		)
