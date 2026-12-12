@@ -21,7 +21,6 @@ concurrency:
 
 env:
   BLENDER_VERSION: "4.2.0"
-  BLENDER_DIR: "${{ runner.temp }}/blender-ci"
 
 jobs:
   process:
@@ -53,6 +52,8 @@ jobs:
           key: blender-${{ env.BLENDER_VERSION }}-${{ runner.os }}
 
       - name: Instalar Blender (versión fijada)
+        env:
+          BLENDER_DIR: ${{ runner.temp }}/blender-ci
         shell: bash
         run: |
           set -euo pipefail
