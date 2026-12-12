@@ -149,7 +149,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle -p . :app:testDebugUnitTest --no-daemon --stacktrace -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+          gradle -p . :app:testDebugUnitTest --no-daemon --stacktrace --info -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+
+      - name: Publicar informes de tests Android aunque fallen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
 
       - name: Build APK debug (Gradle; motor via org.godotengine:godot + AAR fused)
         shell: bash
