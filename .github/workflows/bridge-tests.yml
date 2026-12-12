@@ -16,7 +16,6 @@ concurrency:
 
 env:
   GODOT_VERSION: "4.8-stable"
-  GODOT_DIR: "${{ runner.temp }}/godot-ci"
 
 jobs:
   preflight:
@@ -154,6 +153,8 @@ jobs:
           key: godot-editor-${{ env.GODOT_VERSION }}-${{ runner.os }}
 
       - name: Instalar editor Godot ${{ env.GODOT_VERSION }}
+        env:
+          GODOT_DIR: ${{ runner.temp }}/godot-ci
         shell: bash
         run: |
           set -euo pipefail
@@ -171,6 +172,8 @@ jobs:
           ./godot_editor --version
 
       - name: Importar runtime Godot (cache de importación)
+        env:
+          GODOT_DIR: ${{ runner.temp }}/godot-ci
         shell: bash
         run: |
           set -euo pipefail
@@ -178,6 +181,8 @@ jobs:
 
       - name: Ejecutar sub-suites independientes (si aplica)
         if: matrix.suite.extra_scenes != ''
+        env:
+          GODOT_DIR: ${{ runner.temp }}/godot-ci
         shell: bash
         run: |
           set -euo pipefail
@@ -187,6 +192,8 @@ jobs:
           done
 
       - name: Ejecutar ${{ matrix.suite.label }}
+        env:
+          GODOT_DIR: ${{ runner.temp }}/godot-ci
         shell: bash
         run: |
           set -euo pipefail
